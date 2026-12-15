@@ -88,37 +88,106 @@
     panel.id = 'expansion';
     app.prepend(panel);
     panel.innerHTML = `
-      <header><div><small>Узбекистан · Дистрибуция</small><h1>Экспансия</h1></div>
+      <header><div><small>Узбекистан</small><h1>Карта дистрибуции</h1></div>
         ${multiple ? '<button id="ex-maps">Карты</button>' : ''}<button id="ex-exit">Выйти</button></header>
       <div id="ex-scroll">
         <p id="ex-msg" role="status">Загружаем данные…</p>
         <div id="ex-content" hidden>
-          <div id="ex-kpi"></div>
-          <div class="ex-row"><button id="ex-import" class="ex-primary" ${upload?'':'hidden'}>Загрузить файл</button>
-          <input id="ex-file" hidden type="file" accept=".csv,.xlsx"><button id="ex-template">Шаблон</button><button id="ex-export">Отчёт</button></div>
-          <details><summary>Как заполнить файл</summary>
-            <p>Один лист Excel или CSV. Для каждого склада укажите координаты и радиус в км. В строках точек повторите название склада, укажите город и объёмы за один период. Код точки нужен для учёта повторных поставок.</p>
-            <p>Для новых городов и районов добавьте строки с центром и населением, даже если отгрузок нет. Для района укажите также город. Без центра статус будет неизвестен.</p>
-          </details>
-          <section><h2>Склады и расстояния</h2>
-            <select id="ex-from" aria-label="Склад для замера"></select>
-            <div class="ex-row"><label>Радиус, км <input id="ex-radius" type="number" min="0.1" max="2000" step="any"></label>
-            <button id="ex-reset">Сбросить</button><button id="ex-fit">Вся карта</button></div>
-            <select id="ex-to" aria-label="До города, района или склада"></select>
-            <p id="ex-distance"></p>
-            <button id="ex-plan">Примерить новый склад</button><p id="ex-gain"></p>
-          </section>
-          <section><h2>Покрытие по центрам</h2>
-            <div class="ex-row"><select id="ex-kind" aria-label="Вид территории"><option>Города</option><option>Районы</option></select>
-            <select id="ex-filter" aria-label="Покрытие"><option>Все</option><option>В радиусе</option><option>Вне радиуса</option><option>Без отгрузок в радиусе</option><option>Нет центра</option></select></div>
-            <p>Зелёный — в радиусе, красный — вне. Квадраты — склады, бирюзовые точки — отгрузки. Все расстояния по прямой.</p>
-            <div id="ex-list"></div>
+          <div id="ex-welcome">
+            <div class="ex-icon">${uiIcon('pin',26)}</div>
+            <h2>Куда можно доставлять со складов?</h2>
+            <p>Посмотрите, какие города и районы входят в радиус доставки и где пригодится новый склад.</p>
+            <button class="ex-primary" id="ex-demo">${uiIcon('eye',18)} Попробовать на примере</button>
+            <small>Два вымышленных склада. Ничего не сохранится.</small>
+          </div>
+          <div id="ex-demo-bar" hidden>Учебные данные <button id="ex-stop">Закрыть пример</button></div>
+          <div id="ex-error" role="alert" hidden></div>
+          <div id="ex-work">
+            <nav aria-label="Задачи карты">
+              <button id="ex-overview">${uiIcon('shape',18)}Покрытие</button>
+              <button id="ex-measure">${uiIcon('pin',18)}Расстояние</button>
+              <button id="ex-plan">${uiIcon('plus',18)}Новый склад</button>
+            </nav>
+            <div id="ex-changes" hidden>Радиусы изменены для расчёта <button id="ex-restore">Сбросить</button></div>
+            <section id="ex-route" hidden>
+              <h2>Расстояние по прямой</h2>
+              <p>Выберите две точки. Карта измерит расстояние по прямой, без учёта дорог.</p>
+              <label>Откуда<select id="ex-from"></select></label>
+              <label>Куда<select id="ex-to"></select></label>
+              <p id="ex-distance" role="status"></p>
+              <label>Радиус доставки этого склада, км<input id="ex-radius" type="number" min="0.1" max="2000" step="any" required></label>
+              <p>Измените радиус, чтобы сравнить варианты покрытия. Файл останется прежним.</p>
+
+            </section>
+            <section id="ex-scenario" hidden>
+              <h2>Где открыть склад?</h2>
+              <p>Укажите радиус и нажмите на карту. Вы увидите, какие территории добавятся к сети.</p>
+              <label>Радиус нового склада, км<input id="ex-new-radius" type="number" min="0.1" max="2000" step="any" value="50" required></label>
+              <div id="ex-gain" role="status"></div>
+              <div class="ex-row"><button id="ex-move">Перенести склад</button><button id="ex-cancel">Убрать склад</button></div>
+              <p>Это расчёт для сравнения. При выходе из режима пробный склад исчезнет.</p>
+            </section>
+            <div id="ex-coverage">
+              <div class="ex-row"><select id="ex-kind" aria-label="Вид территории"><option>Города</option><option>Районы</option></select>
+                <button id="ex-export">${uiIcon('download')} Отчёт Excel</button></div>
+              <p id="ex-explain"></p>
+              <div id="ex-kpi" aria-label="Фильтр по покрытию"></div>
+              <div id="ex-filters">
+                <input type="search" id="ex-search" placeholder="Найти город или район" aria-label="Найти город или район">
+                <button id="ex-filter">В радиусе без отгрузок</button>
+                <p id="ex-count"></p>
+                <div id="ex-list"></div>
+              </div>
+            </div>
+          </div>
+          <section id="ex-data">
+            <h2 id="ex-data-title">Начать со своих данных</h2>
+            <p id="ex-scope"></p>
+            <div class="ex-row"><button id="ex-import" class="ex-primary" ${upload?'':'hidden'}>${uiIcon('upload')} Загрузить файл</button>
+            <input id="ex-file" hidden type="file" accept=".csv,.xlsx"><button id="ex-template">${uiIcon('sheet')} Скачать шаблон</button></div>
+            <details><summary>Как заполнить шаблон</summary>
+              <ol><li>Скачайте шаблон и замените примеры своими данными. Используйте первый лист Excel или CSV.</li>
+              <li>Для каждого склада добавьте строку «Склад». Укажите название, широту, долготу и радиус доставки в километрах.</li>
+              <li>Для каждой точки добавьте строку «Точка». Повторите название склада, укажите город, название точки, координаты и объёмы за один период. Для повторных поставок используйте один код точки.</li>
+              <li>Дополнительные города и районы можно добавить без отгрузок. Укажите название, координаты центра и население. Для района заполните также город.</li></ol>
+            </details>
           </section>
         </div>
-      </div>`;
+      </div>
+      <footer id="ex-foot" hidden><button id="ex-data-btn">${uiIcon('sheet')} Данные и шаблон</button><button id="ex-help">Как пользоваться?</button></footer>
+      <dialog id="ex-confirm" aria-labelledby="ex-confirm-title">
+        <h2 id="ex-confirm-title">Проверим файл</h2><p id="ex-preview"></p><p id="ex-warning"></p>
+        <form method="dialog" class="ex-row"><button value="cancel">Отмена</button><button class="ex-primary" value="save">Загрузить</button></form>
+      </dialog>
+      <dialog id="ex-guide" aria-labelledby="ex-guide-title">
+        <h2 id="ex-guide-title">Что показывает карта</h2>
+        <p><b>Найти пробелы.</b> В «Покрытии» нажмите «Вне радиуса». Выберите город в списке, чтобы увидеть население, отгрузки и ближайший склад.</p>
+        <p><b>Проверить поставки.</b> «В радиусе без отгрузок» покажет места, до которых склад может доставлять, но в файле нет объёмов.</p>
+        <p><b>Сравнить варианты.</b> «Расстояние» измеряет путь по прямой. «Новый склад» показывает, какие города или районы добавятся к зоне доставки.</p>
+        <form method="dialog" class="ex-row"><button id="ex-try">Посмотреть пример</button><button class="ex-primary">Понятно</button></form>
+      </dialog>`;
+    const controls = L.control({position:'topleft'});
+    controls.onAdd = () => {
+      const box = L.DomUtil.create('div','ex-controls');
+      box.innerHTML = '<button id="ex-fit">Вся карта</button><span id="ex-hint" hidden></span>';
+      L.DomEvent.disableClickPropagation(box);
+      return box;
+    };
+    controls.addTo(map);
+    const legend = L.control({position:'bottomleft'});
+    legend.onAdd = () => {
+      const box = L.DomUtil.create('div','ex-legend');
+      box.id = 'ex-legend';
+      box.innerHTML = '<span>В радиусе</span><span>Вне радиуса</span><span>Склад</span><span>Точка отгрузки</span>';
+      box.hidden = true;
+      L.DomEvent.disableClickPropagation(box);
+      return box;
+    };
+    legend.addTo(map);
     const el = name => document.getElementById('ex-'+name);
     el('exit').onclick = () => document.getElementById('logout-btn').click();
     if (multiple) el('maps').onclick = () => { sessionStorage.removeItem('hm_map'); location.reload(); };
+    map.setMinZoom(4);
     map.invalidateSize();
     const fit = () => map.fitBounds([[37.18,55.99],[45.59,73.15]],{padding:[15,15]});
     fit();
@@ -136,7 +205,8 @@
       return res.json();
     }
     const layerId = 'expansion-v1';
-    let dataset, own, snapshot, sites, target, planning, trial, areas;
+    let filter = 0;
+    let mode, dataset, own, snapshot, sites, target, planning, trial, areas;
     const blank = {depots:[],points:[],areas:[]};
     const selected = () => sites[el('from').selectedIndex];
     const option = name => '<option>'+esc(name)+'</option>';
@@ -147,9 +217,8 @@
       el('from').innerHTML = sites.map(d=>option(d.name)).join('') || option('Нет складов');
       el('from').disabled = !sites.length;
       el('radius').value = selected()?.radius || 50;
-      el('to').innerHTML = option('Измерить расстояние до…') + sites.map(d=>option('Склад · '+d.name)).join('') +
+      el('to').innerHTML = option('Выберите город, район или склад') + sites.map(d=>option('Склад · '+d.name)).join('') +
         areas.filter(a=>a.pos).map(a=>option(a.label)).join('');
-      draw();
     }
     function prepare(data,source) {
       dataset = data;
@@ -181,21 +250,32 @@
       areas = [...zones.values()].sort((a,b)=>(b.pop||0)-(a.pop||0));
       el('msg').textContent = source + ' · Точек ' + fmt(codes.size) + ' · Складов ' + data.depots.length;
       el('content').hidden = false;
+      el('error').hidden = true;
+      el('kind').selectedIndex = 0;
       reset();
+      showMode(sites.length ? 'overview' : 'data');
     }
     function draw() {
       group.clearLayers();
       const from = selected(), all = trial ? [...sites,trial] : sites;
       const districts = el('kind').selectedIndex === 1;
       const zones = areas.filter(a=>!!a.district === districts);
-      let covered = 0, gain = 0, unknown = 0;
+      let covered = 0, unknown = 0;
+      const added = [];
+      for (const [i,site] of sites.entries()) el('to').options[i+1].disabled = site===from;
       const list = [];
       for (const site of all) {
         const color = site === trial ? teal : ink;
         L.circle(site.pos,{radius:site.radius*1000,color,weight:1.5,fillOpacity:0.06,
           dashArray:site===trial?'6 5':null,interactive:false}).addTo(group);
-        L.marker(site.pos,{icon:L.divIcon({className:'ex-site',iconSize:[16,16]}),title:site.name})
-          .bindTooltip(esc(site.name)+' · '+km(site.radius)).addTo(group);
+        L.marker(site.pos,{icon:L.divIcon({className:site===trial?'ex-site ex-trial':'ex-site',iconSize:[18,18]}),title:site.name})
+          .bindTooltip(esc(site.name)+' · '+km(site.radius))
+          .on('click',()=>{
+            if (site===trial || mode==='plan') return;
+            if (mode!=='measure') showMode('measure');
+            el('from').selectedIndex = sites.indexOf(site);
+            el('from').onchange();
+          }).addTo(group);
       }
       const byId = new Map(sites.map(d=>[key(d.name),d]));
       for (const p of dataset.points) {
@@ -209,10 +289,10 @@
         const c = a.pos && coverage(a.pos,all,distance);
         if (!c?.nearest) unknown++;
         if (c?.count) covered++;
-        if (trial && c?.count && !coverage(a.pos,sites,distance).count) gain++;
+        if (trial && c?.count && !coverage(a.pos,sites,distance).count) added.push(a.label);
         const status = !a.pos ? 'Нет центра' : !c.nearest ? 'Нет складов' : c.count ? 'В радиусе' : 'Вне радиуса';
         const color = !c?.nearest ? css('mut') : c.count ? green : red;
-        const match = [true,c?.count,c?.nearest && !c.count,c?.count && !a.cig && !a.sticks,!a.pos][el('filter').selectedIndex];
+        const match = [true,c?.count,c?.nearest && !c.count,!a.pos,c?.count && !a.cig && !a.sticks][filter];
         a.status = status;
         a.closest = c?.nearest?.name;
         a.km = c?.nearest ? c.min : null;
@@ -221,68 +301,178 @@
           '<br>Точек '+a.codes.size+' · Стики '+fmt(a.sticks)+' · Сигареты '+fmt(a.cig)+
           (c?.nearest?'<br>Ближайший склад '+esc(a.closest)+' · '+km(c.min)+'<br>Обслуживают складов '+c.count:'')+
           (a.note?'<br><small>'+esc(a.note)+'</small>':'');
+        const choose = () => {
+          if (mode!=='measure') return;
+          map.closePopup();
+          el('to').selectedIndex = 1 + sites.length + areas.filter(x=>x.pos).indexOf(a);
+          el('to').onchange();
+        };
         if (a.pos) {
           if (a.geo) L.geoJSON(a.geo,{style:{weight:1,color,fillOpacity:0.16}}).bindPopup(detail).addTo(group);
-          L.circleMarker(a.pos,{radius:7,color,weight:2,fillColor:css('card'),fillOpacity:0.9})
-            .bindTooltip(esc(a.label)+' · '+status).bindPopup(detail).addTo(group);
+          L.circleMarker(a.pos,{radius:sites.length?7:5,color,weight:2,fillColor:css('card'),fillOpacity:0.9})
+            .bindTooltip(esc(a.label)+(sites.length?' · '+status:''),{permanent:!sites.length && !districts && ['Ташкент','Самарканд','Нукус'].includes(a.city),direction:'top'})
+            .bindPopup(detail).on('click',choose).addTo(group);
         }
         const btn = document.createElement('button');
         btn.className = 'ex-area';
-        btn.innerHTML = '<b><i style="background:'+color+'"></i>'+esc(a.label)+'</b><span>'+status+'</span><small>Жителей '+fmt(a.pop)+' · Точек '+a.codes.size+
-          (a.km!=null?' · '+esc(a.closest)+' '+km(a.km):'')+'</small>';
+        btn.dataset.search = key(a.label);
+        btn.innerHTML = '<b><i style="background:'+color+'"></i>'+esc(a.label)+'</b><span>'+status+'</span><small>Население '+fmt(a.pop)+' · Точек '+a.codes.size+
+          (a.km!=null?' · '+esc(a.closest)+' в '+km(a.km):' · Добавьте координаты центра в файл')+'</small>';
         btn.disabled = !a.pos;
         btn.onclick = () => {
-          target = a;
-          el('to').selectedIndex = 1 + sites.length + areas.filter(x=>x.pos).indexOf(a);
-          draw();
+          for (const item of el('list').children) item.classList.toggle('ex-selected',item===btn);
           map.setView(a.pos,districts?12:10);
           L.popup().setLatLng(a.pos).setContent(detail).openOn(map);
         };
         list.push(btn);
       });
-      el('list').replaceChildren(...(list.length ? list : ['Нет территорий по фильтру']));
-      el('kpi').innerHTML = ['В радиусе','Вне радиуса','Нет данных'].map((t,i)=>
-        '<div><b>'+[covered,zones.length-covered-unknown,unknown][i]+'</b>'+t+'</div>').join('');
-      el('distance').textContent = '';
-      if (from && target) {
+      el('list').replaceChildren(...list);
+      filterList();
+      const totals = [zones.length,covered,zones.length-covered-unknown,unknown];
+      const metric = ['Все','В радиусе','Вне радиуса','Без центра'];
+      el('kpi').replaceChildren();
+      totals.forEach((n,i)=>{
+        if (!n && i===3) return;
+        const b = document.createElement('button');
+        b.innerHTML = '<b>'+n+'</b>'+metric[i];
+        b.setAttribute('aria-pressed',String(filter===i));
+        b.onclick = () => { filter = i; draw(); };
+        el('kpi').append(b);
+      });
+      el('filter').setAttribute('aria-pressed',String(filter===4));
+      el('explain').textContent = (districts ? 'Район' : 'Город')+' в радиусе, если его центр попадает в круг хотя бы одного склада. '+(districts?'В справочнике районы Ташкента. Остальные можно добавить через файл.':'Нажмите на число, чтобы отобрать города.');
+      el('distance').textContent = 'Выберите пункт назначения или нажмите на круг города на карте.';
+      if (mode==='measure' && from && target) {
         const d = distance(from.pos,target.pos);
-        L.polyline([from.pos,target.pos],{color:ink,dashArray:'4 6',weight:2}).addTo(group);
-        el('distance').textContent = km(d)+' по прямой · '+(d<=from.radius?'в радиусе':'за пределами на '+km(d-from.radius));
+        L.polyline([from.pos,target.pos],{color:ink,dashArray:'4 6',weight:2,interactive:false}).addTo(group);
+        el('distance').innerHTML = '<b>'+km(d)+'</b>'+(d<=from.radius?'В радиусе этого склада':'За пределами радиуса на '+km(d-from.radius));
       }
-      el('gain').textContent = planning ? 'Нажмите на карту, чтобы поставить склад.' :
-        trial ? 'Сценарий · дополнительно в радиусе: '+gain+' из '+zones.length+'. Измените радиус или нажмите на карту для переноса.' : 'Изменения радиуса действуют до сброса.';
-      el('plan').textContent = planning || trial ? 'Убрать сценарий' : 'Примерить новый склад';
+      const adjusted = sites.some((site,i)=>site.radius!==dataset.depots[i].radius);
+      el('changes').hidden = !adjusted;
+      el('hint').hidden = !planning;
+      el('hint').textContent = 'Укажите место на карте';
+      map.getContainer().classList.toggle('ex-picking',planning);
+      el('move').hidden = !trial || planning;
+      el('gain').textContent = planning ? 'Выберите место на карте.' : '';
+      if (trial && !planning) {
+        el('gain').innerHTML = '<small>Сценарий · '+(districts?'районы':'города')+'</small><b>'+ (covered-added.length)+' → '+covered+' в радиусе</b>';
+        el('gain').append(added.length ? 'Добавятся ('+added.length+'): '+added.join(', ') : 'Новых территорий нет. Попробуйте другой радиус или место.');
+      }
     }
+    function clearFilters() {
+      filter = 0;
+      el('search').value = '';
+    }
+    function showMode(next) {
+      mode = next;
+      el('error').hidden = true;
+      planning = mode==='plan';
+      trial = target = null;
+      el('to').selectedIndex = 0;
+      el('route').hidden = mode!=='measure';
+      el('scenario').hidden = mode!=='plan';
+      el('coverage').hidden = mode!=='overview' && mode!=='plan';
+      el('filters').hidden = mode!=='overview';
+      el('kpi').hidden = mode!=='overview';
+      el('export').hidden = mode!=='overview' || dataset===demo;
+      el('data').hidden = mode!=='data';
+      el('work').hidden = !sites.length;
+      el('welcome').hidden = !!sites.length;
+      el('legend').hidden = !sites.length;
+      el('foot').hidden = !sites.length;
+      el('demo-bar').hidden = dataset!==demo;
+      el('try').hidden = dataset===demo;
+      el('data-btn').hidden = dataset===demo;
+      el('msg').hidden = !sites.length || dataset===demo;
+      el('new-radius').value = 50;
+      el('data-title').textContent = sites.length ? 'Загрузка данных' : 'Начать со своих данных';
+      el('scope').textContent = !upload ? 'Попросите администратора загрузить файл со складами.' :
+        admin ? 'Файл Excel или CSV обновит общую карту для всех пользователей.' : 'Excel или CSV. Ваш файл будет виден только вам.';
+      for (const name of ['overview','measure','plan']) el(name).setAttribute('aria-pressed',String(mode===name));
+      el('data-btn').setAttribute('aria-pressed',String(mode==='data'));
+      clearFilters();
+      map.closePopup();
+      el('scroll').scrollTop = 0;
+      draw();
+    }
+    const demo = parse([
+      {Тип:'Склад',Склад:'Ташкент',Широта:41.24,Долгота:69.14,Радиус:95},
+      {Тип:'Склад',Склад:'Самарканд',Широта:39.69,Долгота:66.9,Радиус:135},
+      ...[['Ташкент','Ташкент',41.29,69.27],['Ташкент','Чирчик',41.46,69.57],
+        ['Самарканд','Самарканд',39.64,66.97],['Самарканд','Навои',40.11,65.4]]
+        .map(([Склад,Город,Широта,Долгота],i)=>({Склад,Город,Широта,Долгота,Точка:'Пример '+(i+1),Сигареты:15+i,Стики:10+i}))
+    ]);
+    let original;
+    el('demo').onclick = el('try').onclick = () => {
+      original = dataset;
+      prepare(demo,'Пример');
+      fit();
+    };
+    el('stop').onclick = () => {
+      prepare(original, original===blank ? '' : original===snapshot.expansion ? 'Общие данные' : 'Личный файл');
+      original = null;
+      fit();
+    };
+    el('help').onclick = () => el('guide').showModal();
+    el('data-btn').onclick = () => showMode('data');
+    for (const name of ['overview','measure','plan']) el(name).onclick = () => {
+      if (mode!==name) {
+        showMode(name);
+        if (name==='plan' || name==='overview') el('kind').onchange();
+      }
+    };
     el('fit').onclick = fit;
-    el('reset').onclick = reset;
-    el('kind').onchange = el('filter').onchange = draw;
-    el('from').onchange = () => { trial = null; planning = false; el('radius').value = selected().radius; draw(); };
+    el('restore').onclick = () => { reset(); showMode(mode); fit(); };
+    el('kind').onchange = () => {
+      clearFilters();
+      draw();
+      const bounds = areas.filter(a=>a.pos && !!a.district===!!el('kind').selectedIndex).map(a=>a.pos);
+      if (bounds.length) map.fitBounds(bounds,{padding:[35,35],maxZoom:11});
+    };
+    el('search').oninput = filterList;
+    function filterList() {
+      let count = 0;
+      for (const btn of el('list').children) {
+        btn.hidden = !btn.dataset.search.includes(key(el('search').value));
+        if (!btn.hidden) count++;
+      }
+      el('count').textContent = count ? 'Выберите территорию в списке · '+count : 'Ничего не найдено. Измените поиск или фильтр.';
+    }
+    el('filter').onclick = () => { filter = filter===4 ? 0 : 4; draw(); };
+    el('from').onchange = () => {
+      el('radius').value = selected().radius;
+      if (target===selected()) el('to').selectedIndex = 0;
+      el('to').onchange();
+      if (!target) map.setView(selected().pos,9);
+    };
     el('to').onchange = () => {
       target = [...sites,...areas.filter(a=>a.pos)][el('to').selectedIndex-1];
       draw();
       if (target && selected()) map.fitBounds([selected().pos,target.pos],{padding:[40,40],maxZoom:12});
     };
     el('radius').onchange = () => {
-      const input = el('radius'), site = trial || selected();
-      if (!input.value || !input.checkValidity()) { input.value = site?.radius || 50; return; }
-      if (site && !planning) site.radius = Number(input.value);
+      const input = el('radius');
+      if (!input.checkValidity()) { input.value = selected().radius; return; }
+      selected().radius = Number(input.value);
       draw();
     };
-    el('plan').onclick = () => {
-      planning = !planning && !trial;
-      trial = null;
-      if (!planning) el('radius').value = selected()?.radius || 50;
+    el('new-radius').onchange = () => {
+      const input = el('new-radius');
+      if (!input.checkValidity()) input.value = trial?.radius || 50;
+      if (trial) trial.radius = Number(input.value);
       draw();
     };
+    el('move').onclick = () => { planning = true; draw(); };
+    el('cancel').onclick = () => showMode('overview');
     // При выборе позиции перехватываем щелчок до интерактивных слоёв Leaflet.
     let down;
     map.getContainer().addEventListener('pointerdown', e => { down = [e.clientX,e.clientY]; }, true);
     map.getContainer().addEventListener('click', e => {
-      if ((!planning && !trial) || !down || e.target.closest('.leaflet-control, .leaflet-popup')) return;
+      if (!planning || !down || e.target.closest('.leaflet-control, .leaflet-popup')) return;
       if (Math.hypot(e.clientX-down[0],e.clientY-down[1]) > 5) return;
       e.stopPropagation();
       const {lat,lng} = map.mouseEventToLatLng(e);
-      trial = {name:'Новый склад',pos:[lat,lng],radius:Number(el('radius').value)};
+      trial = {name:'Новый склад',pos:[lat,lng],radius:Number(el('new-radius').value)};
       planning = false;
       draw();
     }, true);
@@ -294,11 +484,18 @@
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
+      el('error').hidden = true;
       parseSheet(file, async rows => {
         try {
           const data = parse(rows);
-          const scope = admin ? 'общие данные этой карты для всех' : 'ваши личные данные этой карты';
-          if (!window.confirm('Заменить '+scope+'? Складов: '+data.depots.length+', строк точек: '+data.points.length+'.')) return;
+          const dialog = el('confirm');
+          el('preview').textContent = file.name+' · Складов '+data.depots.length+' · Строк с точками '+fmt(data.points.length);
+          el('warning').textContent = admin ? 'Этот файл заменит общие данные карты для всех пользователей.' :
+            'Этот файл заменит ваш личный набор. Общие данные останутся без изменений.';
+          dialog.returnValue = 'cancel';
+          const answer = new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue),{once:true}));
+          dialog.showModal();
+          if (await answer!=='save') return;
           el('import').disabled = true;
           if (admin) {
             const latest = await api(shared);
@@ -314,7 +511,7 @@
           }
           prepare(data,admin?'Общие данные':'Личный файл');
           fit();
-        } catch (err) { el('msg').textContent = 'Ошибка загрузки · '+err.message; }
+        } catch (err) { el('error').hidden = false; el('error').textContent = 'Файл не загружен. '+err.message; el('error').scrollIntoView({block:'nearest'}); }
         finally { el('import').disabled = false; }
       });
     };

@@ -2631,17 +2631,92 @@ small, .vt-txt small { font-size: 11px; }
 #expansion summary { cursor:pointer; color:var(--acc-d); font-weight:600 }
 #expansion .ex-row { flex-wrap:wrap; margin:10px 0 }
 #expansion .ex-row select { flex:1 }
-#ex-kpi div { flex:1; text-align:center; background:var(--card2); padding:10px 0; border-radius:12px; font-size:12px }
-#ex-kpi div:first-child { background:var(--rec-l); color:var(--rec-ink) }
-#ex-kpi b { display:block; font-size:23px; margin-bottom:3px }
-#expansion .ex-area { display:grid; width:100%; grid-template-columns:1fr auto; text-align:left; gap:5px; margin:5px 0; overflow-wrap:anywhere }
-#expansion .ex-area small { grid-column:1/-1 }
-#expansion .ex-area i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px }
-.ex-site { border-radius:4px; background:var(--ink); border:2px solid var(--card); box-shadow:var(--shadow-sm) }
+#expansion [hidden], #map .ex-legend[hidden], #ex-hint[hidden] {display:none!important}
+#expansion {width:414px}
+#expansion header small {color:var(--acc-d);font-weight:600}
+#ex-scroll {flex:1}
+#expansion button, #expansion select, #expansion input, .ex-controls button {min-height:38px;font-size:13px}
+#expansion button {display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
+#expansion button:focus-visible, #expansion input:focus-visible, #expansion select:focus-visible {outline:2px solid var(--acc-d);outline-offset:1px}
+#expansion button.ex-primary:hover {background:var(--ink)}
+#expansion h2 {font-size:17px;line-height:1.3}
+#expansion p, #expansion li {font-size:13px;line-height:1.55}
+#expansion ol {padding-left:18px;color:var(--mut)}
+#expansion li {margin:9px 0}
+#expansion #ex-welcome {padding:22px 0 8px}
+#ex-welcome h2 {font-size:24px;letter-spacing:-.5px}
+#ex-welcome .ex-icon {width:48px;height:48px;background:var(--acc-l);color:var(--acc-d);display:grid;place-items:center;border-radius:15px;margin-bottom:16px}
+#ex-welcome button {width:100%;min-height:46px;margin:6px 0 8px}
+#ex-welcome small {display:block;text-align:center}
+#ex-demo-bar, #ex-foot, #ex-error {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 12px}
+#ex-demo-bar, #ex-error {background:var(--acc-l);color:var(--ink);margin:8px 0;border-radius:12px;font-weight:600}
+#ex-error {border-left:4px solid var(--danger);overflow-wrap:anywhere}
+#ex-foot {border-top:1px solid var(--line2);padding:10px 16px}
+#ex-foot button {border:none;color:var(--acc-d)}
+#expansion nav {display:grid;grid-template-columns:1fr 1.15fr 1.2fr;gap:4px;padding:4px;border-radius:14px;background:var(--card2)}
+#expansion nav button {background:transparent;border:0;color:var(--mut);font-size:12px;flex-direction:column;padding:11px 0}
+#expansion nav button:hover, #expansion button[aria-pressed="true"] {color:var(--acc-d);background:var(--acc-l)}
+#expansion nav button[aria-pressed="true"] {background:var(--card);box-shadow:var(--shadow-card)}
+#expansion label {display:block;font-weight:600;margin:14px 0}
+#expansion label input, #expansion label select, #ex-filters input {display:block;width:100%;margin:6px 0 12px}
+#expansion input {cursor:text}
+#expansion #ex-distance, #ex-gain {background:var(--acc-l);padding:14px;border-radius:12px;color:var(--ink);line-height:1.5}
+#ex-distance b, #ex-gain b {display:block;font-size:20px;color:var(--acc-d)}
+#ex-kpi button {flex:1;flex-direction:column;text-align:center;gap:3px;background:var(--card);padding:10px 0;border-radius:12px;font-size:12px}
+#ex-kpi button[aria-pressed="true"] {border-color:var(--acc-d)}
+#ex-kpi button:nth-child(2) b {color:var(--rec-ink)}
+#ex-kpi b {display:block;font-size:22px}
+#ex-filters {margin-top:16px}
+#expansion .ex-area {display:grid;width:100%;grid-template-columns:1fr auto;text-align:left;gap:6px;margin:6px 0;padding:12px;overflow-wrap:anywhere}
+#expansion .ex-area.ex-selected {border-color:var(--acc-d);background:var(--acc-l)}
+#expansion .ex-area span {font-size:12px}
+#expansion .ex-area small {grid-column:1/-1;font-weight:400}
+#expansion .ex-area i {display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+#expansion dialog {margin:auto;border:0;border-radius:20px;color:var(--ink);background:var(--card);width:min(92vw,410px);padding:24px;box-shadow:var(--shadow);overflow-wrap:anywhere}
+#expansion dialog::backdrop {background:var(--ink);opacity:.36}
+#expansion dialog form {justify-content:flex-end}
+.ex-site {border-radius:4px;background:var(--ink);border:2px solid var(--card);box-shadow:var(--shadow-sm)}
+.ex-site.ex-trial {background:var(--acc-d);outline:2px dashed var(--ink)}
+#map.ex-picking, #map.ex-picking .leaflet-interactive {cursor:crosshair}
+.ex-legend,.ex-controls button,#ex-hint {font-size:12px;font-weight:600;background:var(--card);color:var(--ink);padding:10px 12px;border:none;border-radius:12px;box-shadow:var(--shadow-sm)}
+.ex-controls button {cursor:pointer}
+#ex-hint {background:var(--acc-d);color:var(--card);margin-left:8px}
+.ex-legend {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ex-legend span {display:flex;align-items:center;gap:6px}
+.ex-legend span:before {content:'';width:10px;height:10px;border:2px solid var(--rec-ink);border-radius:50%}
+.ex-legend span:nth-child(2):before {border-color:var(--danger)}
+.ex-legend span:nth-child(3):before {border:none;border-radius:2px;background:var(--ink)}
+.ex-legend span:nth-child(4):before {border:none;background:var(--acc-d)}
+#app.exp-mode .leaflet-bottom.leaflet-left {bottom:18px}
+@media(max-width:1000px) {
+  .ex-legend {display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:11px}
+  #ex-hint {display:block;max-width:195px;margin:5px 0}
+}
 @media(max-width:780px) {
-  #app.exp-mode { display:grid; grid-template-rows:42% 1fr; gap:6px; height:100dvh; padding:6px }
-  #app.exp-mode #map { grid-row:1; width:100% }
-  #expansion { width:100%; max-width:none; min-height:0 }
-  #expansion header { padding:8px 16px }
-  #expansion h1 { font-size:18px }
+  #app.exp-mode {display:grid;grid-template-rows:39% 1fr;gap:6px;height:100dvh;padding:6px}
+  #app.exp-mode #map {grid-row:1;width:100%}
+  #expansion {width:100%;max-width:none;min-height:0}
+  #expansion header, #ex-foot {padding:5px 12px}
+  #expansion h1 {font-size:17px}
+  #ex-scroll {padding:4px 14px 16px}
+  #expansion #ex-welcome {padding:10px 0}
+  #ex-welcome .ex-icon {display:none}
+  #ex-welcome h2 {font-size:19px}
+  #expansion nav button {font-size:11px}
+  #ex-foot button {font-size:12px;padding:5px}
+  #expansion .ex-row button {flex:1;font-size:12px}
+  #expansion #ex-demo-bar {padding:4px 8px;font-size:12px}
+  .ex-legend {padding:6px 9px}
+}
+#expansion nav {position:sticky;top:0;z-index:1}
+#ex-changes {display:flex;align-items:center;justify-content:space-between;background:var(--acc-l);padding:6px 10px;border-radius:12px;margin-top:8px}
+#expansion #ex-filter {width:100%;margin-bottom:3px}
+#ex-filters {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+#expansion #ex-search {margin:0}
+#expansion #ex-filter {font-size:12px;margin:0}
+#ex-count, #ex-list {grid-column:1/-1}
+#expansion #ex-count {margin:5px 0 0}
+@media(max-width:410px) {
+  #ex-filters {display:block}
+  #expansion #ex-filter {margin-top:6px}
 }
