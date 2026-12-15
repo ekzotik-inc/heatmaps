@@ -770,4 +770,41 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     assert.equal(await s.page.getAttribute('#map-switch', 'aria-expanded'), 'false');
     await s.close();
   });
+
+  await t.test('distribution account opens only its new Uzbekistan map and saves a private file', async () => {
+    const boss = await openAdmin('#users');
+    await boss.page.click('#u-dist');
+    await boss.page.fill('#n-name', 'expansion.test');
+    const password = await boss.page.inputValue('#n-pass');
+    await boss.page.click('#n-create');
+    await boss.page.waitForSelector('#a-dlg-ok');
+    await boss.close();
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const page = await ctx.newPage();
+      page.on('dialog', d => d.accept());
+      await page.route(web.base + '/index.html', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()).replace(PROD_SERVER, `window._HM_SERVER_URL = '${api.base}'`) });
+      });
+      await page.goto(web.base + '/index.html', { waitUntil: 'domcontentloaded' });
+      await page.fill('#auth-user', 'expansion.test');
+      await page.fill('#auth-pass', password);
+      await page.click('#auth-submit');
+      await page.waitForSelector('#ex-import');
+      assert.equal(await page.evaluate(() => MAP_LIST.length), 1);
+      assert.equal(await page.evaluate(async () => (await authFetch(SERVER_URL + '/state?map=comdep')).status), 403);
+      await page.setInputFiles('#ex-file', { name: 'example.csv', mimeType: 'text/csv',
+        buffer: Buffer.from('Тип,Склад,Широта,Долгота,Радиус км,Город,Точка,Стики,Сигареты\nСклад,А,41.25,69.2,60,,,,\nТочка,А,41.31,69.28,,Ташкент,Пример,15,20') });
+      await page.waitForSelector('#ex-msg:has-text("Личный файл")');
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#ex-import');
+      assert.match(await page.innerText('#ex-msg'), /Личный файл.*Точек 1/);
+      await page.selectOption('#ex-kind', { index: 1 });
+      assert.equal(await page.locator('.ex-area').count(), 12);
+      await page.click('#ex-plan');
+      await page.locator('#map').click({ position: { x: 200, y: 200 } });
+      assert.match(await page.innerText('#ex-gain'), /Сценарий/);
+    } finally { await ctx.close(); }
+  });
 });

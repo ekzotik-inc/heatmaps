@@ -25,6 +25,7 @@
     "toRecs": "readonly",
     "slimRecs": "readonly",
     "MAP_ICONS": "readonly",
+    "isExpansionMap": "readonly",
     "mapIconHtml": "readonly",
     "EXTRA_MAX_COLS": "readonly",
     "sharedOnMap": "readonly",

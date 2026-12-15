@@ -245,6 +245,12 @@ function slimRecs(recs) {
 }
 
 
+// Реестр принимает короткие коды значков. dist зарезервирован для
+// отдельного режима карты, доступ по-прежнему проверяет сервер по id.
+function isExpansionMap(m) {
+  return !m.base && m.country === 'uz' && m.icon === 'dist';
+}
+
 const MAP_ICONS = ['🗺', '🗂', '🏙', '🏪', '📦', '🚚', '⭐', '🎯', '🇺🇿', '🇰🇬'];
 /* Значок карты хранится как раньше — строкой-эмодзи из MAP_ICONS (реестр на
    сервере не меняется), а рисуется SVG-иконкой Lucide: эмодзи в интерфейсе
@@ -263,7 +269,7 @@ const MAP_ICON_SVG = {
 const MAP_ICON_FLAG = { '🇺🇿': 'UZ', '🇰🇬': 'KG' };
 function mapIconHtml(ic, size = 18) {
   if (MAP_ICON_FLAG[ic]) return `<span class="map-flag" aria-hidden="true">${MAP_ICON_FLAG[ic]}</span>`;
-  const d = MAP_ICON_SVG[ic] || MAP_ICON_SVG['🗺'];
+  const d = MAP_ICON_SVG[ic === 'dist' ? '🚚' : ic] || MAP_ICON_SVG['🗺'];
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 }
 

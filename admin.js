@@ -319,7 +319,7 @@ function userRowHtml(u) {
 }
 async function renderUsers() {
   const head = page('Учётки', 'Учётка — это человек: логин и пароль, какие карты он видит и что может делать. Нажмите на учётку, чтобы изменить.',
-    `<button type="button" class="a-btn" id="u-new">${uiIcon('userplus', 16)} Новая учётка</button>`);
+    `<button type="button" class="a-btn ghost" id="u-dist" disabled>Дистрибуция</button> <button type="button" class="a-btn" id="u-new">${uiIcon('userplus', 16)} Новая учётка</button>`);
   const toolbar = `<div class="a-toolbar"><label class="a-search">${uiIcon('search', 16)}<input type="search" class="mf-input" id="u-q" placeholder="Найти по логину" aria-label="Найти учётку" value="${esc(_uq)}"/></label>
     <select class="mf-input" id="u-f" aria-label="Показать"><option value="">Все</option><option value="admin"${_uf === 'admin' ? ' selected' : ''}>Админы</option><option value="user"${_uf === 'user' ? ' selected' : ''}>Остальные</option>
     ${D.maps.map(m => `<option value="map:${esc(m.id)}"${_uf === 'map:' + m.id ? ' selected' : ''}>Видят «${esc(m.name)}»</option>`).join('')}</select></div>`;
@@ -327,6 +327,8 @@ async function renderUsers() {
   $('u-new').addEventListener('click', openNewUser);
   try { await load('users', 'maps'); } catch (e) { $('u-list').innerHTML = `<div class="a-empty">Не удалось загрузить учётки: ${esc(e.message)}</div>`; return; }
   if (stale('users')) return;
+  $('u-dist').disabled = false;
+  $('u-dist').addEventListener('click', () => openNewUser(true));
   const draw = () => {
     const q = _uq.trim().toLowerCase();
     const fit = u => !_uf || (_uf === 'admin' ? isAdminU(u) : _uf === 'user' ? !isAdminU(u) : mapsOfUser(u).some(m => 'map:' + m.id === _uf));
@@ -412,10 +414,11 @@ function openUser(username) {
   });
 }
 const NEW_PERMS = { layers: true, manual: false, bounds: true };
-function openNewUser() {
+function openNewUser(expansion = false) {
+  expansion = expansion === true;
   const st = { admin: false, maps: new Set(), perms: { ...NEW_PERMS } };
   openDrawer({
-    title: 'Новая учётка', sub: 'Человек сможет войти сразу',
+    title: expansion ? 'Дистрибуция · Узбекистан' : 'Новая учётка', sub: 'Человек сможет войти сразу',
     render: body => {
       body.innerHTML = `<div class="a-block">
           <label class="a-field"><span>Логин</span><input type="text" class="mf-input" id="n-name" maxlength="32" placeholder="Например: anna.k" autocomplete="off" autocapitalize="none" spellcheck="false"/><small>Латиница, цифры, точка, дефис</small></label>
@@ -427,6 +430,10 @@ function openNewUser() {
           <div class="a-block" style="margin-top:14px"><h3>Что может делать</h3><p>Смотреть карты может всегда. Включённое — дополнительно.</p><div>${permRows(st.perms, 'data-nperm')}</div></div>
         </div>
         <button type="button" class="a-btn wide" id="n-create">${uiIcon('userplus', 16)} Создать учётку</button>`;
+      if (expansion) {
+        $('n-admin').closest('.a-block').hidden = true;
+        $('n-access').innerHTML = '<p>Доступ только к карте экспансии Узбекистана. Можно загружать свой файл и моделировать склады. Карта будет создана при первом запуске.</p>';
+      }
       $('n-pass').value = genPassword();
       $('n-gen').addEventListener('click', () => { $('n-pass').value = genPassword(); });
       $('n-name').focus();
@@ -445,10 +452,25 @@ function openNewUser() {
         if (!username) { toast('Укажите логин', 'warn'); $('n-name').focus(); return; }
         if (password.length < 8) { toast('Пароль — от 8 символов', 'warn'); $('n-pass').focus(); return; }
         if (st.admin && !await ask({ title: 'Создать админа?', ok: 'Создать', danger: true, text: `<p><b>${esc(username)}</b> получит полный доступ ко всем картам и к этой странице.</p>` })) return;
-        if (!st.admin && !st.maps.size && !await ask({ title: 'Без карт?', ok: 'Создать без карт', text: '<p>Не отмечено ни одной карты — человек войдёт, но ничего не увидит. Карты можно отметить позже.</p>' })) return;
+        if (!expansion && !st.admin && !st.maps.size && !await ask({ title: 'Без карт?', ok: 'Создать без карт', text: '<p>Не отмечено ни одной карты — человек войдёт, но ничего не увидит. Карты можно отметить позже.</p>' })) return;
         $('n-create').disabled = true;
         const body2 = st.admin ? { username, role: 'admin', password } : { username, role: 'user', password, maps: [...st.maps], perms: st.perms };
-        const ok = await act(() => post('/auth/users/create', body2, 30000), null);
+        const ok = await act(async () => {
+          if (expansion) {
+            await load('maps', 'users');
+            if (D.users.some(u => u.username === username)) throw new Error('Такой логин уже существует');
+            const existing = D.maps.find(isExpansionMap);
+            const target = existing || (await post('/maps', {
+              name: 'Экспансия · Узбекистан', country: 'uz', icon: 'dist', viewers: [],
+              desc: 'Склады, отгрузки и покрытие городов и районов',
+            })).map;
+            if (!isExpansionMap(target)) throw new Error('Сервер не поддерживает карту экспансии');
+            D.maps = existing ? D.maps : [...D.maps, target];
+            body2.maps = [target.id];
+            body2.perms = { layers: true, manual: false, bounds: false };
+          }
+          return post('/auth/users/create', body2, 30000);
+        }, null);
         $('n-create').disabled = false;
         if (!ok) return;
         await ask({ title: 'Учётка создана', ok: 'Готово', text: `<p>Передайте человеку:</p><p>Логин: <b>${esc(username)}</b><br>Пароль: <b>${esc(password)}</b></p>` });
@@ -524,6 +546,10 @@ function openMap(id) {
         icon = b.dataset.ic;
         body.querySelectorAll('[data-ic]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
       }));
+      if (m && isExpansionMap(m)) {
+        $('mf-icons').closest('.a-field').hidden = true;
+        $('mf-country').disabled = true;
+      }
       $('mf-name').focus();
       $('mf-submit').addEventListener('click', async () => {
         const name = $('mf-name').value.trim();

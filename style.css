@@ -2609,3 +2609,39 @@ small, .vt-txt small { font-size: 11px; }
 
 /* Строки районов с «≈ N тыс. курильщиков 21+» — легенде нужно чуть больше места */
 #layer-legend { max-width: 310px; }
+
+/* Отдельный режим карты дистрибуции */
+#app.exp-mode > :not(#map):not(#expansion) { display:none !important }
+#app.exp-mode #map { min-width:0; position:relative; inset:auto; height:100% }
+#expansion { width:390px; max-width:44vw; display:flex; flex-direction:column; background:var(--card); border-radius:24px; box-shadow:var(--shadow); font-size:13px; overflow:hidden }
+#expansion header, #expansion .ex-row, #ex-kpi { display:flex; align-items:center; gap:8px }
+#expansion header { padding:18px 20px; border-bottom:1px solid var(--line2) }
+#expansion header div { margin-right:auto }
+#expansion h1 { font-size:23px; margin:3px 0 0 }
+#expansion h2 { font-size:15px; margin:0 0 10px }
+#expansion small, #expansion p { color:var(--mut); line-height:1.5; font-size:12px }
+#expansion p { margin:7px 0 12px }
+#ex-scroll { overflow:auto; padding:8px 20px 20px }
+#expansion button, #expansion select, #expansion input { border:1px solid var(--line2); border-radius:10px; padding:9px; background:var(--card); color:var(--ink); font:inherit; font-weight:500; min-width:0; cursor:pointer }
+#expansion button:hover { background:var(--acc-l) }
+#expansion button.ex-primary { background:var(--acc-d); color:var(--card) }
+#expansion select { width:100%; background:var(--card2) }
+#expansion input { width:78px }
+#expansion section { border-top:1px solid var(--line2); margin-top:16px; padding-top:16px }
+#expansion summary { cursor:pointer; color:var(--acc-d); font-weight:600 }
+#expansion .ex-row { flex-wrap:wrap; margin:10px 0 }
+#expansion .ex-row select { flex:1 }
+#ex-kpi div { flex:1; text-align:center; background:var(--card2); padding:10px 0; border-radius:12px; font-size:12px }
+#ex-kpi div:first-child { background:var(--rec-l); color:var(--rec-ink) }
+#ex-kpi b { display:block; font-size:23px; margin-bottom:3px }
+#expansion .ex-area { display:grid; width:100%; grid-template-columns:1fr auto; text-align:left; gap:5px; margin:5px 0; overflow-wrap:anywhere }
+#expansion .ex-area small { grid-column:1/-1 }
+#expansion .ex-area i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px }
+.ex-site { border-radius:4px; background:var(--ink); border:2px solid var(--card); box-shadow:var(--shadow-sm) }
+@media(max-width:780px) {
+  #app.exp-mode { display:grid; grid-template-rows:42% 1fr; gap:6px; height:100dvh; padding:6px }
+  #app.exp-mode #map { grid-row:1; width:100% }
+  #expansion { width:100%; max-width:none; min-height:0 }
+  #expansion header { padding:8px 16px }
+  #expansion h1 { font-size:18px }
+}
