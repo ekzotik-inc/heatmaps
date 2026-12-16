@@ -7766,6 +7766,7 @@ async function startApp() {
     document.body.style.overflow = 'hidden';
     stepLogin.style.display = '';
     stepMap.style.display = 'none';
+    if (document.activeElement === document.body) document.getElementById('auth-user').focus();
   };
   // Карточки выбора строятся из реестра — там только карты, доступные роли.
   const renderMapCards = () => {
@@ -7833,26 +7834,45 @@ async function startApp() {
       if (e.message !== 'AUTH_REQUIRED') console.warn('Auth session check failed:', e.message);
     }
   };
-  const showLoginError = () => {
-    errEl.classList.add('show');
-    ['auth-user', 'auth-pass'].forEach(id => {
-      const inp = document.getElementById(id);
-      inp.classList.remove('err'); void inp.offsetWidth; inp.classList.add('err');
-    });
-    document.getElementById('auth-pass').value = '';
-    document.getElementById('auth-pass').focus();
-    setTimeout(() => {
-      errEl.classList.remove('show');
-      ['auth-user', 'auth-pass'].forEach(id => document.getElementById(id).classList.remove('err'));
-    }, 3000);
-  };
+  const passInput = document.getElementById('auth-pass');
+  const reveal = document.getElementById('auth-reveal');
+  const caps = document.getElementById('auth-caps');
+  function showPassword(on) {
+    passInput.type = on ? 'text' : 'password';
+    reveal.title = on ? 'Скрыть пароль' : 'Показать пароль';
+    reveal.setAttribute('aria-label', reveal.title);
+  }
+  reveal.addEventListener('click', () => {
+    showPassword(passInput.type === 'password');
+    passInput.focus();
+  });
+  const checkCaps = e => { caps.hidden = !e.getModifierState('CapsLock'); };
+  passInput.addEventListener('keyup', checkCaps);
+  passInput.addEventListener('keydown', checkCaps);
+  passInput.addEventListener('blur', () => { caps.hidden = true; });
 
+  const showLoginError = code => {
+    const invalid = code === 'LOGIN_FAILED';
+    errEl.textContent = invalid ? 'Неверный логин или пароль. Проверьте данные и попробуйте ещё раз.'
+      : code === 'LOGIN_LIMIT' ? 'Слишком много попыток. Подождите и попробуйте ещё раз.'
+        : 'Не удалось связаться с сервером. Проверьте подключение и повторите попытку.';
+    errEl.classList.add('show');
+    if (invalid) {
+      passInput.value = '';
+      passInput.classList.add('err');
+      passInput.focus();
+    }
+  };
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const username = document.getElementById('auth-user').value.trim().toLowerCase();
     const password = document.getElementById('auth-pass').value;
+    if (submitBtn.disabled) return;
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Входим…';
+    errEl.classList.remove('show');
+    showPassword(false);
+    reveal.disabled = true;
+    submitBtn.querySelector('span').textContent = 'Входим…';
     try {
       const res = await fetch(SERVER_URL + '/auth/login', {
         method: 'POST', credentials: 'include',
@@ -7860,7 +7880,9 @@ async function startApp() {
         body: JSON.stringify({ username, password }),
         signal: AbortSignal.timeout(15000),
       });
-      if (!res.ok) throw new Error('LOGIN_FAILED');
+      if (res.status === 429) throw new Error('LOGIN_LIMIT');
+      if (!res.ok) throw new Error(res.status === 401 ? 'LOGIN_FAILED' : 'LOGIN_UNAVAILABLE');
+      passInput.value = '';
       const me = await res.json();
       if (me.token) rememberSessionToken(me.token);
       applyWriteKey(me.writeKey);
@@ -7870,11 +7892,12 @@ async function startApp() {
       sessionStorage.setItem('hm_role', currentRole);
       showMapStep();
     } catch (err) {
-      showLoginError();
+      showLoginError(err.message);
       if (err.message !== 'LOGIN_FAILED') console.warn('Login request failed:', err.message);
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Войти';
+      reveal.disabled = false;
+      submitBtn.querySelector('span').textContent = 'Войти';
     }
   });
 

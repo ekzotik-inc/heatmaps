@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.1/maplibre-gl.css"/>
-  <link rel="stylesheet" href="style.css?v=20261216a"/>
+  <link rel="stylesheet" href="style.css?v=20261216b"/>
 </head>
 <body>
 
@@ -33,29 +33,66 @@
 </noscript>
 
 <div id="auth-screen">
+  <section id="login-atlas" aria-label="Пример карты" hidden>
+    <div class="atlas-brand">
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+        <rect width="44" height="44" rx="14" fill="var(--acc)"/>
+        <path d="M8 17 22 9l14 8-14 8Z" fill="currentColor"/>
+        <path d="m9 23 13 7 13-7M9 29l13 7 13-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+      </svg>
+      Тепловая карта
+    </div>
+    <div class="atlas-scene" aria-hidden="true">
+      <canvas id="atlas-drawing" width="1200" height="1200"></canvas>
+      <i style="left:30%;top:39%"></i><i style="left:59%;top:47%"></i><i style="left:68%;top:27%"></i>
+    </div>
+    <div class="atlas-caption">
+      <div class="atlas-switch" role="group" aria-label="Слои демонстрационной карты">
+        <button type="button" aria-pressed="true">Тепло</button>
+        <button type="button" aria-pressed="false">Точки</button>
+        <button type="button" aria-pressed="false">Покрытие</button>
+      </div>
+      <div aria-live="polite">
+        <h2 id="atlas-title">География продаж</h2>
+        <p id="atlas-copy">Чем ярче участок на карте, тем выше объём продаж.</p>
+      </div>
+      <small>Демонстрационные данные</small>
+    </div>
+  </section>
   <div class="auth-card" id="auth-step-login">
     <div class="auth-logo">
       <div class="mk"></div>
-      <div class="auth-logo-text">
-        <h2>Тепловая карта</h2>
-        <p>Сигареты + Стики · Аналитика</p>
-      </div>
+      <div class="auth-logo-text"><h2>Тепловая карта</h2></div>
     </div>
-    <h1 class="auth-title">Добро пожаловать</h1>
-    <p class="auth-sub">Введите данные для доступа к аналитике</p>
+    <h1 class="auth-title">Вход в систему</h1>
+    <p class="auth-sub">Войдите, чтобы открыть свои карты и аналитику.</p>
     <form id="auth-form" autocomplete="on">
       <div class="auth-field">
-        <label>Логин</label>
-        <input type="text" id="auth-user" placeholder="Имя пользователя" autocomplete="username" required/>
+        <label for="auth-user">Логин</label>
+        <div class="login-input">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+          <input type="text" id="auth-user" placeholder="Введите логин" autocomplete="username" autocapitalize="none" spellcheck="false" required/>
+        </div>
       </div>
       <div class="auth-field">
-        <label>Пароль</label>
-        <input type="password" id="auth-pass" placeholder="••••••••" autocomplete="current-password" required/>
+        <label for="auth-pass">Пароль</label>
+        <div class="login-input">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+          <input type="password" id="auth-pass" placeholder="Введите пароль" autocomplete="current-password" required/>
+          <button type="button" id="auth-reveal" aria-label="Показать пароль" title="Показать пароль">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg>
+          </button>
+        </div>
+        <small hidden id="auth-caps" role="status">Включён Caps Lock</small>
       </div>
-      <button type="submit" class="auth-btn" id="auth-submit">Войти</button>
-      <div class="auth-err" id="auth-err">Неверный логин или пароль. Попробуйте ещё раз.</div>
+      <button type="submit" class="auth-btn" id="auth-submit"><span>Войти</span><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <div class="auth-err" id="auth-err" role="alert"></div>
     </form>
-    <div class="auth-footer">Аналитика торговых точек · 2025</div>
+    <details class="login-help">
+      <summary>Не получается войти?</summary>
+      <p>Проверьте раскладку клавиатуры и Caps Lock. Если вы забыли пароль или ещё не получили доступ, обратитесь к администратору карты.</p>
+    </details>
+    <div class="auth-footer">Аналитика торговых точек</div>
   </div>
   <div class="auth-card auth-card-mode" id="auth-step-map" style="display:none">
     <div class="auth-logo">
@@ -582,6 +619,7 @@
 
 <div id="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
 
+<script src="login-atlas.js?v=20261216b"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
 <!-- Подложка OpenFreeMap — векторные тайлы OSM. MapLibre рисует их на GPU,
@@ -595,8 +633,8 @@
 <!-- Границы районов Ташкента (OSM) и их население (Нацкомстат, 01.01.2026) -->
 <script src="district-bounds.js?v=20261027a"></script>
 <!-- Общие помощники карты и страницы «Админ» (admin.html) -->
-<script src="common.js?v=20261216a"></script>
-<script src="expansion.js?v=20261216a"></script>
+<script src="common.js?v=20261216b"></script>
+<script src="expansion.js?v=20261216b"></script>
 <!-- PapaParse + XLSX (~900 KB) are loaded on demand (ensureSheetLibs) only when
      a file is uploaded or exported — not at initial page load. -->
 <script>
@@ -621,7 +659,7 @@
 (function bootApp() {
   var msg = document.getElementById('boot-msg');
   var s = document.createElement('script');
-  s.src = 'app.js?v=20261216a'; // bump to bust cache when app.js changes
+  s.src = 'app.js?v=20261216b'; // bump to bust cache when app.js changes
   s.onload = function () {
     var b = document.getElementById('boot-overlay');
     if (b) b.remove();

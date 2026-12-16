@@ -788,7 +788,20 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
         await route.fulfill({ response, body: (await response.text()).replace(PROD_SERVER, `window._HM_SERVER_URL = '${api.base}'`) });
       });
       await page.goto(web.base + '/index.html', { waitUntil: 'domcontentloaded' });
+      await page.click('.atlas-switch button:nth-child(3)');
+      assert.equal(await page.innerText('#atlas-title'), 'Зоны покрытия');
       await page.fill('#auth-user', 'expansion.test');
+      await page.fill('#auth-pass', 'example');
+      await page.click('#auth-reveal');
+      assert.equal(await page.getAttribute('#auth-pass', 'type'), 'text');
+      await page.route(api.base + '/auth/login', route => route.fulfill({
+        status: 401, headers: { 'Access-Control-Allow-Origin': web.base, 'Access-Control-Allow-Credentials': 'true' },
+      }), { times: 1 });
+      await page.press('#auth-pass', 'Enter');
+      await page.waitForSelector('#auth-err.show');
+      assert.match(await page.innerText('#auth-err'), /Неверный логин/);
+      assert.equal(await page.inputValue('#auth-pass'), '');
+      assert.equal(await page.getAttribute('#auth-pass', 'type'), 'password');
       await page.fill('#auth-pass', password);
       await page.click('#auth-submit');
       await page.waitForSelector('#ex-import');

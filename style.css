@@ -2775,3 +2775,69 @@ small, .vt-txt small { font-size: 11px; }
 .ex-near p{margin:3px 0}
 #ex-show-trip{background:var(--acc-d);color:var(--card);border-radius:12px;width:100%;min-height:42px;margin-top:16px;gap:7px;font-weight:600}
 #ex-show-trip:hover{background:var(--ink)}
+
+/* Вход и выбор карты */
+#login-atlas,.login-input>svg{display:none}
+.login-input{position:relative}
+.login-input svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#auth-reveal{display:grid;place-items:center;position:absolute;top:50%;transform:translateY(-50%);right:6px;width:38px;height:38px;background:transparent;border:0;border-radius:10px;color:var(--mut);cursor:pointer}
+#auth-reveal:hover{background:var(--acc-l);color:var(--acc-d)}
+#auth-pass[type=password]+button .eye-slash{display:none}
+#auth-pass{padding-right:48px}
+#auth-caps{color:var(--mut);font-size:12px;margin-top:6px}
+#auth-submit{display:flex;align-items:center;justify-content:center;gap:10px}
+#auth-submit svg{transition:transform .2s}
+#auth-submit:hover svg{transform:translateX(4px)}
+#auth-submit:disabled svg{display:none}
+#auth-submit:disabled:after{content:'';width:15px;height:15px;border:2px solid var(--acc-l);border-top-color:transparent;border-radius:50%;animation:login-turn .8s linear infinite}
+@keyframes login-turn{to{transform:rotate(1turn)}}
+.login-help{margin-top:23px;color:var(--acc-d);font-size:14px;text-align:center}
+.login-help summary{display:inline-block;cursor:pointer;font-weight:550;list-style:none}
+.login-help summary:hover{text-decoration:underline}
+.login-help p{color:var(--mut);font-size:13px;line-height:1.6;text-align:left;background:var(--card2);padding:14px 16px;border-radius:14px;margin:12px 0 0}
+#auth-err{color:var(--ink);line-height:1.5}
+@media(min-width:781px){
+  #auth-screen:not(.hidden){display:grid;grid-template-columns:minmax(0,1.27fr) minmax(425px,1fr);padding:0;background:var(--card);overflow:auto;align-items:stretch}
+  #auth-screen::before{display:none}
+  #login-atlas:not([hidden]){display:flex;position:sticky;top:0;height:100dvh;isolation:isolate;flex-direction:column;justify-content:space-between;overflow:hidden;background:var(--ink);color:var(--card);padding:clamp(30px,5vh,64px) clamp(28px,4vw,80px)}
+  .atlas-brand{display:flex;align-items:center;gap:14px;letter-spacing:-.04em;font-size:clamp(20px,1.5vw,27px);font-weight:660}
+  .atlas-scene{position:absolute;width:max(100%,80vh);aspect-ratio:1;top:42%;left:50%;transform:translate(-50%,-46%);z-index:-2}
+  .atlas-scene canvas{width:100%;height:100%;display:block}
+  .atlas-scene i{position:absolute;width:15px;height:15px;transform:translate(-50%,-50%);background:var(--card);border:3px solid var(--acc-d);border-radius:50%;box-shadow:0 0 0 5px color-mix(in srgb,var(--card) 28%,transparent)}
+  .atlas-scene i:after{content:'';position:absolute;inset:-5px;border-radius:50%;border:1px solid var(--card);animation:atlas-pulse 3.6s ease-out infinite}
+  .atlas-scene i:nth-of-type(2):after{animation-delay:-1.2s}
+  .atlas-scene i:nth-of-type(3):after{animation-delay:-2.4s}
+  @keyframes atlas-pulse{0%{transform:scale(1);opacity:.9}80%,100%{transform:scale(4);opacity:0}}
+  #login-atlas:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(var(--ink),transparent 23%,transparent 51%,color-mix(in srgb,var(--ink) 92%,transparent) 78%,var(--ink))}
+  .atlas-switch{display:inline-flex;gap:3px;align-items:center;background:color-mix(in srgb,var(--ink) 78%,transparent);border:1px solid color-mix(in srgb,var(--card) 22%,transparent);padding:5px;border-radius:99px;backdrop-filter:blur(14px)}
+  .atlas-switch button{font-size:14px;color:var(--card);background:transparent;padding:11px clamp(12px,1.3vw,26px);border-radius:99px;border:none;font-weight:550;cursor:pointer;transition:background .2s}
+  .atlas-switch button:hover{background:var(--acc-d)}
+  .atlas-switch button[aria-pressed=true]{background:var(--card);color:var(--ink)}
+  .atlas-caption h2{font-size:clamp(30px,3.15vw,62px);letter-spacing:-.055em;line-height:1.08;margin:clamp(18px,3vh,34px) 0 12px;font-weight:630}
+  .atlas-caption p{font-size:clamp(14px,1.1vw,19px);line-height:1.5;letter-spacing:-.015em;color:var(--acc-l);margin:0;min-height:3em;max-width:32em}
+  .atlas-caption small{display:block;font-size:12px;color:var(--line2);opacity:.8;margin-top:clamp(14px,3vh,40px)}
+  #auth-screen .auth-card{align-self:center;justify-self:center;width:78%;max-width:420px;box-shadow:none;border:none;padding:52px 0;border-radius:0}
+  #auth-screen .auth-logo{display:none}
+  #auth-screen .auth-title{font-size:clamp(33px,2.55vw,44px);font-weight:660;letter-spacing:-.055em;line-height:1.18;margin-bottom:13px}
+  #auth-screen .auth-sub{font-size:16px;letter-spacing:-.02em;margin-bottom:36px;line-height:1.55}
+  #auth-screen .auth-field{margin-bottom:22px}
+  #auth-screen label{display:block;font-size:14px;color:var(--ink);margin-bottom:9px}
+  #auth-screen .login-input>svg{display:block;position:absolute;top:50%;left:17px;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+  #auth-screen .login-input:focus-within>svg{color:var(--acc-d)}
+  #auth-screen input{font-size:15px;border-radius:14px;height:54px;padding-left:50px;background:var(--card);border-color:color-mix(in srgb,var(--mut) 28%,var(--card))}
+  #auth-screen input:focus{border-color:var(--acc-d);box-shadow:0 0 0 4px var(--acc-l)}
+  #auth-screen input.err{border-color:var(--danger)}
+  #auth-submit{height:54px;background:var(--acc-d);border-radius:14px;font-size:16px;font-weight:620;letter-spacing:0;box-shadow:none}
+  #auth-submit:hover{background:var(--ink);transform:none}
+  #auth-screen .auth-footer{margin-top:clamp(38px,7vh,78px);font-size:12px;border-top:1px solid var(--line2);padding-top:22px}
+  #auth-screen .auth-card-mode{max-width:500px}
+}
+@media(prefers-reduced-motion:reduce){
+  .atlas-scene i:after,#auth-submit:disabled:after{animation:none}
+}
+@media(min-width:781px) and (max-height:800px){
+  #auth-screen .auth-card{padding:24px 0}
+  #auth-screen .auth-footer{margin-top:26px;padding-top:16px}
+  #auth-screen .auth-sub{margin-bottom:26px}
+  #auth-screen .auth-field{margin-bottom:17px}
+}
