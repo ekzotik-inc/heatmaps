@@ -796,6 +796,17 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       assert.equal(await page.evaluate(async () => (await authFetch(SERVER_URL + '/state?map=comdep')).status), 403);
       await page.click('#ex-demo');
       assert.equal(await page.innerText('#ex-percent'), '39%');
+      await page.waitForFunction(() => document.querySelectorAll('.ex-label:not([hidden])').length === 18);
+      const boxes = await page.locator('.ex-label').evaluateAll(labels => labels.map(l => l.getBoundingClientRect().toJSON()));
+      for (const [i,a] of boxes.entries()) for (const b of boxes.slice(i+1)) {
+        assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'city labels never overlap');
+      }
+      await page.locator('.ex-label', { hasText: 'Термез' }).click();
+      assert.equal(await page.innerText('#ex-city h2'), 'Термез');
+      assert.match(await page.innerText('#ex-city .ex-near'), /Самарканд[\s\S]*274 км/);
+      await page.click('#ex-show-trip');
+      assert.match(await page.innerText('#ex-distance'), /139 км/);
+      await page.click('#ex-overview');
       await page.click('#ex-kpi button:nth-child(3)');
       assert.equal(await page.innerText('#ex-percent'), '39%', 'filter keeps the overall coverage');
       assert.ok(await page.locator('.ex-area').count() > 0);

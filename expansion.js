@@ -293,7 +293,139 @@
       reset();
       showMode(sites.length ? 'overview' : 'data');
     }
+    const names = document.createElement('div');
+    names.className = 'ex-names';
+    map.getContainer().append(names);
+    L.DomEvent.disableClickPropagation(names);
+    const card = document.createElement('section');
+    card.id = 'ex-city';
+    card.hidden = true;
+    card.setAttribute('aria-label','Сведения о территории');
+    document.body.append(card);
+    let active;
+    function closeDetails() {
+      card.hidden = true;
+      if (active) {
+        active.label.classList.remove('is-active');
+        active.dot.setStyle({weight:2,radius:sites.length?7:5});
+        active.row.classList.remove('ex-selected');
+        active = null;
+      }
+    }
+    map.on('click popupopen',closeDetails);
+    document.addEventListener('keydown', e => {
+      if (e.key==='Escape' && active) {
+        const label = active.label;
+        closeDetails();
+        label.focus({preventScroll:true});
+      }
+    });
+
+    function openDetails(item) {
+      const {area:a,coverage:c,label,dot,row} = item;
+      map.closePopup();
+      closeDetails();
+      active = item;
+      label.classList.add('is-active');
+      row.classList.add('ex-selected');
+      dot.setStyle({weight:4,radius:10});
+      const near = c.nearest;
+      const gap = near && c.min-near.radius;
+      const total = a.sticks+a.cig;
+      const share = total ? Math.round(100*a.sticks/total) : 0;
+      const population = a.pop == null ? 'Нет данных' : fmt(a.pop);
+      const point = map.latLngToContainerPoint(a.pos);
+      card.classList.toggle('ex-city-left',point.x>map.getSize().x/2);
+      card.innerHTML = `
+        <header>
+          <button type="button" id="ex-city-close" aria-label="Закрыть карточку">${uiIcon('x',18)}</button>
+          <small>${a.district?'Район':'Город'} · Узбекистан</small>
+          <h2>${esc(a.label)}</h2>
+          <span class="ex-state" style="--state:${near ? c.count ? green : red : teal}">${esc(a.status)}</span>
+        </header>
+        <div class="ex-city-body">
+          <div class="ex-pair">
+            <div>Население<strong>${population}</strong></div>
+            <div>Точек отгрузки<strong>${fmt(a.codes.size)}</strong></div>
+          </div>
+          <div class="ex-products">
+            <div>Стики <b>${fmt(a.sticks)}</b></div>
+            <div>Сигареты <b>${fmt(a.cig)}</b></div>
+          </div>
+          ${total ? `<div class="ex-mix" aria-label="Доля стиков ${share}%"><i style="width:${share}%"></i></div>` :
+            '<div class="ex-no-sales">Нет отгрузок за период</div>'}
+          ${near ? `<div class="ex-near">
+            <small>Ближайший склад · по прямой</small>
+            <div><b>${esc(near.name)}</b><strong>${km(c.min)}</strong></div>
+            <p>Радиус ${km(near.radius)} · ${gap>0?'за пределами на '+km(gap):'запас '+km(-gap)}</p>
+            <p>${c.count ? 'В зоне доставки · '+c.count+' '+plural(c.count,'склад','склада','складов') : 'Ни один склад не покрывает центр'}</p>
+          </div>` : '<p>Загрузите склады, чтобы оценить покрытие.</p>'}
+          ${a.note ? '<small class="ex-source">Население · '+esc(a.note)+'</small>' : ''}
+          ${near && !trial ? '<button type="button" id="ex-show-trip">'+uiIcon('pin',16)+' Показать расстояние до склада</button>' : ''}
+        </div>`;
+      card.hidden = false;
+      card.scrollTop = 0;
+      el('city-close').onclick = closeDetails;
+      if (el('show-trip')) el('show-trip').onclick = () => {
+        showMode('measure');
+        el('from').selectedIndex = sites.indexOf(near);
+        el('radius').value = near.radius;
+        el('to').selectedIndex = 1 + sites.length + areas.filter(x=>x.pos).indexOf(a);
+        el('to').onchange();
+      };
+    }
+
+    // Размещаем подписи вокруг маркеров, сначала проверяя ближайшие позиции.
+    let items = [];
+    function layoutNames() {
+      const size = map.getSize();
+      const bounds = map.getContainer().getBoundingClientRect();
+      const boxes = [];
+      for (const node of map.getContainer().querySelectorAll('.leaflet-control:not([hidden]),.ex-site')) {
+        const r = node.getBoundingClientRect();
+        boxes.push([r.left-bounds.left,r.top-bounds.top,r.right-bounds.left,r.bottom-bounds.top]);
+      }
+      const visible = [];
+      names.hidden = false;
+      for (const item of items) {
+        const {x,y} = map.latLngToContainerPoint(item.area.pos);
+        item.label.hidden = x<0 || y<0 || x>size.x || y>size.y;
+        if (!item.label.hidden) {
+          boxes.push([x-9,y-9,x+9,y+9]);
+          visible.push({item,x,y});
+        }
+      }
+      const dims = visible.map(({item})=>[item.label.offsetWidth,item.label.offsetHeight]);
+      visible.forEach(({item,x,y},index)=>{
+        const [w,h] = dims[index];
+        const node = item.label;
+        for (const gap of [13,25,42,65]) {
+          for (const [dx,dy] of [[0,-1],[0,1],[1,0],[-1,0],[1,-1],[-1,1],[-1,-1],[1,1]]) {
+            const left = Math.round(x+dx*(gap+w/2)-w/2);
+            const top = Math.round(y+dy*(gap+h/2)-h/2);
+            const right = left+w, bottom = top+h;
+            if (left<3 || top<3 || right>size.x-3 || bottom>size.y-4) continue;
+            if (boxes.some(([l,t,r,b])=>left<r+3 && right>l-3 && top<b+3 && bottom>t-3)) continue;
+            boxes.push([left,top,right,bottom]);
+            node.style.left = left+'px';
+            node.style.top = top+'px';
+            const line = node.firstElementChild;
+            const ax = Math.max(left+5,Math.min(right-5,x)), ay = Math.max(top+4,Math.min(bottom-4,y));
+            line.style.cssText = 'left:'+(ax-left)+'px;top:'+(ay-top)+'px;width:'+Math.max(0,Math.hypot(x-ax,y-ay)-7)+'px;transform:rotate('+Math.atan2(y-ay,x-ax)+'rad)';
+            return;
+          }
+        }
+        node.hidden = true;
+      });
+    }
+    map.on('movestart',()=>{ names.hidden = true; });
+    map.on('moveend resize',layoutNames);
+    document.fonts.ready.then(layoutNames);
+
     function draw() {
+      closeDetails();
+      names.replaceChildren();
+      items = [];
       group.clearLayers();
       const from = selected(), all = trial ? [...sites,trial] : sites;
       const districts = el('kind').selectedIndex === 1;
@@ -335,35 +467,40 @@
         a.closest = c?.nearest?.name;
         a.km = c?.nearest ? c.min : null;
         if (!match) return;
-        const detail = '<b>'+esc(a.label)+'</b><br>'+status+' · Население '+fmt(a.pop)+
-          '<br>Точек '+a.codes.size+' · Стики '+fmt(a.sticks)+' · Сигареты '+fmt(a.cig)+
-          (c?.nearest?'<br>Ближайший склад '+esc(a.closest)+' · '+km(c.min)+'<br>Обслуживают складов '+c.count:'')+
-          (a.note?'<br><small>'+esc(a.note)+'</small>':'');
-        const choose = () => {
-          if (mode!=='measure') return;
-          map.closePopup();
-          el('to').selectedIndex = 1 + sites.length + areas.filter(x=>x.pos).indexOf(a);
-          el('to').onchange();
-        };
-        if (a.pos) {
-          if (a.geo) L.geoJSON(a.geo,{style:{weight:1,color,fillOpacity:0.16}}).bindPopup(detail).addTo(group);
-          L.circleMarker(a.pos,{radius:sites.length?7:5,color:css('card'),weight:2,fillColor:sites.length?color:teal,fillOpacity:1})
-            .bindTooltip(esc(a.label),{permanent:!districts && ['Ташкент','Самарканд','Нукус','Термез','Бухара','Наманган'].slice(0,map.getSize().x<600?3:6).includes(a.city),direction:'top',offset:[0,-7],className:'ex-label'})
-            .bindPopup(detail).on('click',choose).addTo(group);
-        }
         const btn = document.createElement('button');
         btn.className = 'ex-area'+(c?.count?' ex-served':'');
         btn.dataset.search = key(a.label);
         btn.innerHTML = '<b><i style="background:'+color+'"></i>'+esc(a.label)+'</b><span>'+status+'</span><small>Население '+fmt(a.pop)+' · Точек '+a.codes.size+
           (a.km!=null?' · '+esc(a.closest)+' в '+km(a.km):' · Добавьте координаты центра в файл')+'</small>';
         btn.disabled = !a.pos;
-        btn.onclick = () => {
-          for (const item of el('list').children) item.classList.toggle('ex-selected',item===btn);
-          map.setView(a.pos,districts?12:10);
-          L.popup().setLatLng(a.pos).setContent(detail).openOn(map);
-        };
+        if (a.pos) {
+          const label = document.createElement('button');
+          label.type = 'button';
+          label.className = 'ex-label';
+          label.innerHTML = '<i aria-hidden="true"></i>'+esc(a.label);
+          names.append(label);
+          const dot = L.circleMarker(a.pos,{radius:sites.length?7:5,color:css('card'),weight:2,fillColor:sites.length?color:teal,fillOpacity:1}).addTo(group);
+          const item = {label,dot,area:a,coverage:c,row:btn};
+          items.push(item);
+          const choose = () => {
+            if (mode!=='measure') return openDetails(item);
+            el('to').selectedIndex = 1 + sites.length + areas.filter(x=>x.pos).indexOf(a);
+            el('to').onchange();
+          };
+          if (a.geo) L.geoJSON(a.geo,{style:{weight:1,color,fillOpacity:0.16},bubblingMouseEvents:false}).on('click',choose).addTo(group);
+          dot.options.bubblingMouseEvents = false;
+          dot.on('click',choose);
+          dot.on('mouseover',()=>{ if (label.hidden) dot.bindTooltip(esc(a.label)).openTooltip(); });
+          dot.on('mouseout',()=>dot.unbindTooltip());
+          label.onclick = choose;
+          btn.onclick = () => {
+            map.setView(a.pos,districts?12:10,{animate:false});
+            choose();
+          };
+        }
         list.push(btn);
       });
+      layoutNames();
       el('list').replaceChildren(...list);
       filterList();
       const totals = [zones.length,covered,zones.length-covered-unknown,unknown];
