@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parse, coverage } = require('../expansion');
+const { parse, coverage, estimateAdults } = require('../expansion');
 const depot = {Тип:'Склад',Склад:'A',Широта:41,Долгота:69,'Радиус км':50};
 const point = {Точка:'B',Город:'Ташкент',Склад:'a',lat:'41,2',lon:69,Стики:10,Сигареты:20};
 
@@ -25,4 +25,12 @@ test('coverage uses every radius, includes the edge and distinguishes the closes
   assert.deepEqual(coverage(0,[a,b],measure),{nearest:a,min:10,count:1});
   assert.equal(coverage(5,[a,b],measure).count,2);
   assert.equal(coverage(-1,[a,b],measure).count,0);
+});
+
+test('21+ model uses the local population, distinguishes missing data and zero', () => {
+  assert.deepEqual(estimateAdults(213000, .57, .194, .009), {adults:121410, smokers:12323});
+  assert.deepEqual(estimateAdults(100000, .64, .194, .009), {adults:64000, smokers:6496});
+  assert.equal(estimateAdults(null, .64, .194, .009), null);
+  assert.equal(estimateAdults(10000, undefined, .194, .009), null);
+  assert.equal(estimateAdults(0, .64, .194, .009).smokers, 0);
 });

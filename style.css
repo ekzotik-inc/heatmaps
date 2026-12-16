@@ -2841,3 +2841,12 @@ small, .vt-txt small { font-size: 11px; }
   #auth-screen .auth-sub{margin-bottom:26px}
   #auth-screen .auth-field{margin-bottom:17px}
 }
+.ex-demographics{margin-top:12px;background:var(--acc-l);border-radius:14px;color:var(--ink)}
+.ex-demographics summary{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 14px;cursor:pointer;font-size:12px}
+.ex-demographics summary span:last-of-type{text-align:right}
+.ex-demographics strong{display:block;font-size:18px;line-height:1.5;letter-spacing:-.035em}
+.ex-demographics span:last-of-type strong,.ex-demographics small{color:var(--acc-d)}
+.ex-demographics small{grid-column:1/-1;font-size:12px;font-weight:550}
+.ex-demographics small:after{content:'⌄';float:right}
+.ex-demographics[open] small:after{transform:rotate(180deg)}
+.ex-demographics p{margin:0;padding:0 14px 12px;font-size:12px;line-height:1.5}

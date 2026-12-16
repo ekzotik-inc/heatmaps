@@ -816,6 +816,10 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       }
       await page.locator('.ex-label', { hasText: 'Термез' }).click();
       assert.equal(await page.innerText('#ex-city h2'), 'Термез');
+      const estimate = await page.innerText('.ex-demographics summary');
+      assert.match(estimate, /Курильщики 21\+\s*≈\s*[\d\s]+/);
+      await page.click('.ex-demographics summary');
+      assert.match(await page.innerText('.ex-demographics'), /10,15%/);
       assert.match(await page.innerText('#ex-city .ex-near'), /Самарканд[\s\S]*274 км/);
       await page.click('#ex-show-trip');
       assert.match(await page.innerText('#ex-distance'), /139 км/);

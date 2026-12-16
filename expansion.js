@@ -7,6 +7,8 @@
   const num = s => key(s) ? Number(key(s).replace(',', '.')) : NaN;
   const zoneKey = (city, district) => JSON.stringify([key(city), key(district)]);
   const fmt = n => n == null ? '—' : n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+  const approx = n => n == null ? '—' : '≈ '+fmt(n);
+  const percent = v => (100*v).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%';
   const km = n => fmt(n) + ' км';
 
   function parse(rows) {
@@ -62,7 +64,13 @@
     }
     return {nearest,min,count};
   }
-  if (typeof module !== 'undefined') { module.exports = {parse, coverage}; return; }
+  // Та же модель, что в «Городе». Считаем после применения населения из файла.
+  function estimateAdults(pop, share, male, female) {
+    if (!Number.isFinite(pop) || ![share,male,female].every(v=>Number.isFinite(v) && v>=0 && v<=1)) return null;
+    const adults = pop * share;
+    return {adults:Math.round(adults), smokers:Math.round(adults * ((male + female) / 2))};
+  }
+  if (typeof module !== 'undefined') { module.exports = {parse, coverage, estimateAdults}; return; }
 
   const columns = ['Тип','Склад','Широта','Долгота','Радиус км','Город','Район','Население','Код','Точка','Стики','Сигареты'];
   const example = [
@@ -80,7 +88,7 @@
     } catch (_) { toast('Не удалось создать Excel', 'err'); }
   }
 
-  window.startExpansion = async ({map,centers,stats,hav,id,admin,upload,multiple,request,key:writeKey}) => {
+  window.startExpansion = async ({map,centers,stats,hav,smokeM,smokeF,id,admin,upload,multiple,request,key:writeKey}) => {
     const distance = (a,b) => hav(...a,...b) / 1000;
     const app = document.getElementById('app');
     app.classList.add('exp-mode');
@@ -271,7 +279,7 @@
       for (const d of window.HM_TSHK_DISTRICTS || []) {
         const geo = {type:'MultiPolygon',coordinates:d.mp};
         const pos = L.geoJSON(geo).getBounds().getCenter();
-        add({city:'Ташкент',district:d.ru,geo,pos:[pos.lat,pos.lng],pop:d.pop,note:'Нацкомстат · центр рамки границ'});
+        add({city:'Ташкент',district:d.ru,geo,pos:[pos.lat,pos.lng],pop:d.pop,note:'Нацкомстат, 01.01.2026'});
       }
       for (const a of data.areas) add({...a,note:a.pop != null ? 'Из файла' : zones.get(zoneKey(a.city,a.district))?.note});
       const codes = new Set();
@@ -284,6 +292,11 @@
           const z = zones.get(k);
           z.codes.add(code); z.cig += p.cig; z.sticks += p.sticks;
         }
+      }
+      const shares = new Map(Object.entries(stats).map(([city,s])=>[key(city),s.adult]));
+      for (const zone of zones.values()) {
+        zone.share = shares.get(key(zone.city));
+        zone.estimate = estimateAdults(zone.pop,zone.share,smokeM,smokeF);
       }
       areas = [...zones.values()].sort((a,b)=>(b.pop||0)-(a.pop||0));
       el('msg').textContent = source + ' · Точек ' + fmt(codes.size) + ' · Складов ' + data.depots.length;
@@ -348,6 +361,17 @@
             <div>Население<strong>${population}</strong></div>
             <div>Точек отгрузки<strong>${fmt(a.codes.size)}</strong></div>
           </div>
+          <details class="ex-demographics">
+            <summary>
+              <span>Жители 21+<strong>${approx(a.estimate?.adults)}</strong></span>
+              <span>Курильщики 21+<strong>${approx(a.estimate?.smokers)}</strong></span>
+              <small>${a.estimate?'Как рассчитана оценка':'Почему нет оценки'}</small>
+            </summary>
+            <p>${a.estimate ? `Доля жителей 21+ по оценке для ${a.district?'города в целом':'города'} — ${percent(a.share)}.
+              Для расчёта приняты равные доли мужчин и женщин. Доля курящих среди взрослых по стране — ${percent(smokeM)} и ${percent(smokeF)} соответственно (ВОЗ, 2024, по справочнику проекта).` :
+              'Для расчёта нужны население территории и доля жителей от 21 года.'}</p>
+            ${a.estimate ? `<p>${fmt(a.estimate.adults)} × ${percent((smokeM+smokeF)/2)} ≈ ${fmt(a.estimate.smokers)} чел. Это модельная оценка. Отдельного замера для этой территории и возраста 21+ в справочнике нет.</p>` : ''}
+          </details>
           <div class="ex-products">
             <div>Стики <b>${fmt(a.sticks)}</b></div>
             <div>Сигареты <b>${fmt(a.cig)}</b></div>
@@ -656,8 +680,8 @@
       draw();
     }, true);
     el('template').onclick = () => download([columns,...example],'Шаблон дистрибуции');
-    el('export').onclick = () => download([['Территория','Население','Покрытие','Ближайший склад','Км по прямой','Точек','Стики','Сигареты'],
-      ...areas.filter(a=>!!a.district === !!el('kind').selectedIndex).map(a=>[a.label,a.pop,a.status,a.closest,a.km,a.codes.size,a.sticks,a.cig])],'Покрытие');
+    el('export').onclick = () => download([['Территория','Население','Покрытие','Ближайший склад','Км по прямой','Точек','Стики','Сигареты','Источник населения','Жители 21+ (оценка)','Курильщики 21+ (оценка)','Доля 21+ в городе, %','Доля курящих по стране, % (модель)'],
+      ...areas.filter(a=>!!a.district === !!el('kind').selectedIndex).map(a=>[a.label,a.pop,a.status,a.closest,a.km,a.codes.size,a.sticks,a.cig,a.note,a.estimate?.adults,a.estimate?.smokers,a.estimate ? +(100*a.share).toFixed(2) : null,a.estimate ? +(50*(smokeM+smokeF)).toFixed(2) : null])],'Покрытие');
     el('import').onclick = () => el('file').click();
     el('file').onchange = e => {
       const file = e.target.files[0];

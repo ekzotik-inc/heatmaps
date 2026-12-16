@@ -7666,6 +7666,7 @@ async function startApp() {
     _appStarted = true;
     applyCountry(currentMap);
     return window.startExpansion({ map, centers: UZ_CENTERS, stats: UZ_STATS, hav,
+      smokeM: SMOKE_M, smokeF: SMOKE_F,
       id: currentMap, admin: isAdmin(), upload: can('layers'), multiple: MAP_LIST.length > 1,
       request: (path, options) => authFetch(SERVER_URL + path, options), key: SERVER_KEY });
   }
