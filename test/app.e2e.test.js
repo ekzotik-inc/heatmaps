@@ -795,7 +795,9 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       assert.equal(await page.evaluate(() => MAP_LIST.length), 1);
       assert.equal(await page.evaluate(async () => (await authFetch(SERVER_URL + '/state?map=comdep')).status), 403);
       await page.click('#ex-demo');
+      assert.equal(await page.innerText('#ex-percent'), '39%');
       await page.click('#ex-kpi button:nth-child(3)');
+      assert.equal(await page.innerText('#ex-percent'), '39%', 'filter keeps the overall coverage');
       assert.ok(await page.locator('.ex-area').count() > 0);
       assert.equal(await page.locator('.ex-area span').first().innerText(), 'Вне радиуса');
       await page.click('#ex-measure');
