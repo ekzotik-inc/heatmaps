@@ -858,8 +858,12 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       await page.selectOption('#ex-kind', { index: 1 });
       assert.equal(await page.locator('.ex-area').count(), 12);
       await page.click('#ex-plan');
+      assert.equal(await page.isVisible('#ex-cancel'), false);
       await page.locator('#map').click({ position: { x: 200, y: 200 } });
       assert.match(await page.innerText('#ex-gain'), /Сценарий/);
+      assert.equal(await page.isVisible('#ex-cancel'), true);
+      await page.click('#ex-cancel');
+      assert.equal(await page.getAttribute('#ex-overview','aria-pressed'), 'true');
     } finally { await ctx.close(); }
   });
 });

@@ -2854,7 +2854,7 @@ small, .vt-txt small { font-size: 11px; }
 /* Компьютерная версия. Три равных сегмента сохраняют ширину при смене выбора. */
 @media (min-width: 861px) {
   :root { --settle: cubic-bezier(.22,1,.36,1); }
-  .atlas-switch { position:relative; display:inline-grid; grid-template-columns:repeat(3,1fr); gap:4px; }
+  .atlas-switch { position:relative; background:var(--ink); backdrop-filter:none; display:inline-grid; grid-template-columns:repeat(3,1fr); gap:4px; }
   .atlas-switch button { padding:11px clamp(12px,1.5vw,28px); }
   @supports selector(:has(*)) {
     .atlas-switch, #expansion nav { isolation:isolate; }
@@ -2864,13 +2864,21 @@ small, .vt-txt small { font-size: 11px; }
       box-shadow:var(--shadow-card); pointer-events:none;
       transition:translate 280ms var(--settle);
     }
-    .atlas-switch::before { border-radius:99px; }
+    /* Светлые подписи читаются и пока индикатор проходит под ними. */
+    .atlas-switch::before { border-radius:99px; background:var(--acc-d); }
+    .atlas-switch button[aria-pressed=true] { color:var(--card); font-weight:650; }
+    .atlas-switch button[aria-pressed=false]:hover { background:color-mix(in srgb,var(--card) 10%,transparent); }
     :is(.atlas-switch,#expansion nav):has(button:nth-child(2)[aria-pressed=true])::before { translate:calc(100% + 4px); }
     :is(.atlas-switch,#expansion nav):has(button:nth-child(3)[aria-pressed=true])::before { translate:calc(200% + 8px); }
     .atlas-switch button[aria-pressed=true], #expansion nav button[aria-pressed=true] { background:transparent; box-shadow:none; }
     .atlas-switch button:focus-visible { outline-color:var(--card); outline-offset:2px; }
   }
-  .atlas-scene i::after { animation-iteration-count:2; }
+  .atlas-scene i::after { animation-iteration-count:2; animation-fill-mode:forwards; }
+  #ex-scroll { scrollbar-gutter:stable; overscroll-behavior:contain; }
+  #ex-route select, #ex-scenario input { font-variant-numeric:tabular-nums; }
+  #ex-route #ex-distance b { font-variant-numeric:tabular-nums; line-height:1.25; margin-bottom:4px; }
+  #ex-route #ex-distance, #ex-gain { font-size:14px; letter-spacing:0; }
+  #ex-scenario .ex-row button { flex:1; }
   .atlas-caption h2,#auth-screen .auth-title { letter-spacing:-.04em; }
   #auth-screen .auth-sub,.atlas-caption p { letter-spacing:0; }
   #auth-screen .mode-cards { gap:6px; padding:5px; }

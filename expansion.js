@@ -146,7 +146,7 @@
             <div id="ex-changes" hidden>Радиусы изменены для расчёта <button id="ex-restore">Сбросить</button></div>
             <section id="ex-route" hidden>
               <h2>Расстояние по прямой</h2>
-              <p>Выберите две точки. Карта измерит расстояние по прямой, без учёта дорог.</p>
+              <p>От склада до города, района или другого склада. Дороги в расчёт не входят.</p>
               <label>Откуда<select id="ex-from"></select></label>
               <label>Куда<select id="ex-to"></select></label>
               <p id="ex-distance" role="status"></p>
@@ -156,11 +156,11 @@
             </section>
             <section id="ex-scenario" hidden>
               <h2>Где открыть склад?</h2>
-              <p>Укажите радиус и нажмите на карту. Вы увидите, какие территории добавятся к сети.</p>
+              <p>Укажите радиус доставки, чтобы оценить, сколько новых территорий охватит склад.</p>
               <label>Радиус нового склада, км<input id="ex-new-radius" type="number" min="0.1" max="2000" step="any" value="50" required></label>
               <div id="ex-gain" role="status"></div>
               <div class="ex-row"><button id="ex-move">Перенести склад</button><button id="ex-cancel">Убрать склад</button></div>
-              <p>Это расчёт для сравнения. При выходе из режима пробный склад исчезнет.</p>
+              <p>При выходе из режима пробный склад исчезнет.</p>
             </section>
             <div id="ex-coverage">
               <div class="ex-row"><select id="ex-kind" aria-label="Вид территории"><option>Города</option><option>Районы</option></select>
@@ -260,6 +260,7 @@
       sites = dataset.depots.map(d => ({...d}));
       trial = target = null;
       planning = false;
+      refreshShipments();
       el('from').innerHTML = sites.map(d=>option(d.name)).join('') || option('Нет складов');
       el('from').disabled = !sites.length;
       el('radius').value = selected()?.radius || 50;
@@ -455,6 +456,20 @@
     map.on('moveend resize',layoutNames);
     document.fonts.ready.then(layoutNames);
 
+    // Точки отгрузки зависят только от загруженного файла и радиусов реальных складов.
+    const shipments = L.layerGroup().addTo(map);
+    function refreshShipments() {
+      shipments.clearLayers();
+      const byId = new Map(sites.map(d=>[key(d.name),d]));
+      for (const p of dataset.points) {
+        const site = byId.get(p.id);
+        const d = distance(site.pos,p.pos);
+        L.circleMarker(p.pos,{radius:4,color:d>site.radius?red:ink,weight:1,fillColor:teal,fillOpacity:1})
+          .bindPopup(()=>'<b>'+esc(p.name)+'</b><br>'+esc(site.name)+' · '+km(d)+(d>site.radius?' · вне радиуса':'')+
+            '<br>Стики '+fmt(p.sticks)+' · Сигареты '+fmt(p.cig)).addTo(shipments);
+      }
+    }
+
     function draw() {
       closeDetails();
       names.replaceChildren();
@@ -467,6 +482,7 @@
       const added = [];
       for (const [i,site] of sites.entries()) el('to').options[i+1].disabled = site===from;
       const list = [];
+      const stroke = css('card'), muted = css('mut');
       for (const site of all) {
         const color = site === trial ? teal : ink;
         L.circle(site.pos,{radius:site.radius*1000,color,weight:1.5,fillOpacity:0.06,
@@ -480,21 +496,13 @@
             el('from').onchange();
           }).addTo(group);
       }
-      const byId = new Map(sites.map(d=>[key(d.name),d]));
-      for (const p of dataset.points) {
-        const site = byId.get(p.id);
-        const d = distance(site.pos,p.pos);
-        L.circleMarker(p.pos,{radius:4,color:d>site.radius?red:ink,weight:1,fillColor:teal,fillOpacity:1})
-          .bindPopup('<b>'+esc(p.name)+'</b><br>'+esc(site.name)+' · '+km(d)+(d>site.radius?' · вне радиуса':'')+
-            '<br>Стики '+fmt(p.sticks)+' · Сигареты '+fmt(p.cig)).addTo(group);
-      }
       zones.forEach(a=>{
         const c = a.pos && coverage(a.pos,all,distance);
         if (!c?.nearest) unknown++;
         if (c?.count) covered++;
         if (trial && c?.count && !coverage(a.pos,sites,distance).count) added.push(a.label);
         const status = !a.pos ? 'Нет центра' : !c.nearest ? 'Нет складов' : c.count ? 'В радиусе' : 'Вне радиуса';
-        const color = !c?.nearest ? css('mut') : c.count ? green : red;
+        const color = !c?.nearest ? muted : c.count ? green : red;
         const match = [true,c?.count,c?.nearest && !c.count,!a.pos,c?.count && !a.cig && !a.sticks][filter];
         a.status = status;
         a.closest = c?.nearest?.name;
@@ -512,7 +520,7 @@
           label.className = 'ex-label';
           label.innerHTML = '<i aria-hidden="true"></i>'+esc(a.label);
           names.append(label);
-          const dot = L.circleMarker(a.pos,{radius:sites.length?7:5,color:css('card'),weight:2,fillColor:sites.length?color:teal,fillOpacity:1}).addTo(group);
+          const dot = L.circleMarker(a.pos,{radius:sites.length?7:5,color:stroke,weight:2,fillColor:sites.length?color:teal,fillOpacity:1}).addTo(group);
           const item = {label,dot,area:a,coverage:c,row:btn};
           items.push(item);
           const choose = event => {
@@ -557,7 +565,7 @@
       });
       el('filter').setAttribute('aria-pressed',String(filter===4));
       el('explain').textContent = 'Доля '+(districts?'районов':'городов')+', чей центр входит в радиус доставки.'+(unknown?' Без координат не учитываем.':'');
-      el('distance').textContent = 'Выберите пункт назначения или нажмите на круг города на карте.';
+      el('distance').textContent = 'Выберите пункт назначения в списке или на карте.';
       if (mode==='measure' && from && target) {
         const d = distance(from.pos,target.pos);
         L.polyline([from.pos,target.pos],{color:ink,dashArray:'4 6',weight:2,interactive:false}).addTo(group);
@@ -568,8 +576,9 @@
       el('hint').hidden = !planning;
       el('hint').textContent = 'Укажите место на карте';
       map.getContainer().classList.toggle('ex-picking',planning);
-      el('move').hidden = !trial || planning;
-      el('gain').textContent = planning ? 'Выберите место на карте.' : '';
+      el('move').parentElement.hidden = !trial;
+      el('move').hidden = planning;
+      el('gain').textContent = planning ? (trial ? 'Укажите новое место на карте.' : 'Нажмите на карту, чтобы разместить склад.') : '';
       if (trial && !planning) {
         el('gain').innerHTML = '<small>Сценарий · '+(districts?'районы':'города')+'</small><b>'+ (covered-added.length)+' → '+covered+' в радиусе</b>';
         el('gain').append(added.length ? 'Добавятся ('+added.length+'): '+added.join(', ') : 'Новых территорий нет. Попробуйте другой радиус или место.');
@@ -590,6 +599,7 @@
       el('coverage').hidden = mode!=='overview' && mode!=='plan';
       el('filters').hidden = mode!=='overview';
       el('summary').hidden = mode!=='overview';
+      el('explain').hidden = mode!=='overview';
       el('export').hidden = mode!=='overview' || dataset===demo;
       el('data').hidden = mode!=='data';
       el('work').hidden = !sites.length;
@@ -632,10 +642,8 @@
     el('help').onclick = () => el('guide').showModal();
     el('data-btn').onclick = () => showMode('data');
     for (const name of ['overview','measure','plan']) el(name).onclick = () => {
-      if (mode!==name) {
-        showMode(name);
-        if (name==='plan' || name==='overview') el('kind').onchange();
-      }
+      // Пользователь может сравнивать варианты в выбранном районе без скачка масштаба.
+      if (mode!==name) showMode(name);
     };
     el('fit').onclick = fit;
     el('restore').onclick = () => { reset(); showMode(mode); fit(); };
@@ -648,8 +656,9 @@
     el('search').oninput = filterList;
     function filterList() {
       let count = 0;
+      const query = key(el('search').value);
       for (const btn of el('list').children) {
-        btn.hidden = !btn.dataset.search.includes(key(el('search').value));
+        btn.hidden = !btn.dataset.search.includes(query);
         if (!btn.hidden) count++;
       }
       el('count').textContent = count ? 'Выберите территорию в списке · '+count : 'Ничего не найдено. Измените поиск или фильтр.';
@@ -670,6 +679,7 @@
       const input = el('radius');
       if (!input.checkValidity()) { input.value = selected().radius; return; }
       selected().radius = Number(input.value);
+      refreshShipments();
       draw();
     };
     el('new-radius').onchange = () => {
