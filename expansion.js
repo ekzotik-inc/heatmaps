@@ -313,32 +313,38 @@
     const card = document.createElement('section');
     card.id = 'ex-city';
     card.hidden = true;
-    card.setAttribute('aria-label','Сведения о территории');
+    card.setAttribute('aria-labelledby','ex-city-title');
+    card.tabIndex = -1;
     document.body.append(card);
-    let active;
+    let active, opener;
     function closeDetails() {
       card.hidden = true;
       if (active) {
         active.label.classList.remove('is-active');
         active.dot.setStyle({weight:2,radius:sites.length?7:5});
         active.row.classList.remove('ex-selected');
+        active.row.removeAttribute('aria-current');
         active = null;
       }
     }
     map.on('click popupopen',closeDetails);
+    function dismissDetails() {
+      if (!active) return;
+      const target = opener.hidden ? active.row : opener;
+      closeDetails();
+      target.focus({preventScroll:true});
+    }
     document.addEventListener('keydown', e => {
-      if (e.key==='Escape' && active) {
-        const label = active.label;
-        closeDetails();
-        label.focus({preventScroll:true});
-      }
+      if (e.key==='Escape' && active) dismissDetails();
     });
 
-    function openDetails(item) {
+    function openDetails(item, source) {
       const {area:a,coverage:c,label,dot,row} = item;
       map.closePopup();
       closeDetails();
       active = item;
+      opener = source;
+      row.setAttribute('aria-current','true');
       label.classList.add('is-active');
       row.classList.add('ex-selected');
       dot.setStyle({weight:4,radius:10});
@@ -353,7 +359,7 @@
         <header>
           <button type="button" id="ex-city-close" aria-label="Закрыть карточку">${uiIcon('x',18)}</button>
           <small>${a.district?'Район':'Город'} · Узбекистан</small>
-          <h2>${esc(a.label)}</h2>
+          <h2 id="ex-city-title">${esc(a.label)}</h2>
           <span class="ex-state" style="--state:${near ? c.count ? green : red : teal}">${esc(a.status)}</span>
         </header>
         <div class="ex-city-body">
@@ -372,6 +378,7 @@
               'Для расчёта нужны население территории и доля жителей от 21 года.'}</p>
             ${a.estimate ? `<p>${fmt(a.estimate.adults)} × ${percent((smokeM+smokeF)/2)} ≈ ${fmt(a.estimate.smokers)} чел. Это модельная оценка. Отдельного замера для этой территории и возраста 21+ в справочнике нет.</p>` : ''}
           </details>
+          <h3>Отгрузки</h3>
           <div class="ex-products">
             <div>Стики <b>${fmt(a.sticks)}</b></div>
             <div>Сигареты <b>${fmt(a.cig)}</b></div>
@@ -389,13 +396,15 @@
         </div>`;
       card.hidden = false;
       card.scrollTop = 0;
-      el('city-close').onclick = closeDetails;
+      el('city-close').onclick = dismissDetails;
+      card.focus({preventScroll:true});
       if (el('show-trip')) el('show-trip').onclick = () => {
         showMode('measure');
         el('from').selectedIndex = sites.indexOf(near);
         el('radius').value = near.radius;
         el('to').selectedIndex = 1 + sites.length + areas.filter(x=>x.pos).indexOf(a);
         el('to').onchange();
+        el('to').focus({preventScroll:true});
       };
     }
 
@@ -506,8 +515,8 @@
           const dot = L.circleMarker(a.pos,{radius:sites.length?7:5,color:css('card'),weight:2,fillColor:sites.length?color:teal,fillOpacity:1}).addTo(group);
           const item = {label,dot,area:a,coverage:c,row:btn};
           items.push(item);
-          const choose = () => {
-            if (mode!=='measure') return openDetails(item);
+          const choose = event => {
+            if (mode!=='measure') return openDetails(item, event.currentTarget===btn ? btn : label);
             el('to').selectedIndex = 1 + sites.length + areas.filter(x=>x.pos).indexOf(a);
             el('to').onchange();
           };
@@ -517,9 +526,9 @@
           dot.on('mouseover',()=>{ if (label.hidden) dot.bindTooltip(esc(a.label)).openTooltip(); });
           dot.on('mouseout',()=>dot.unbindTooltip());
           label.onclick = choose;
-          btn.onclick = () => {
+          btn.onclick = event => {
             map.setView(a.pos,districts?12:10,{animate:false});
-            choose();
+            choose(event);
           };
         }
         list.push(btn);
@@ -539,7 +548,11 @@
         const b = document.createElement('button');
         b.innerHTML = '<b>'+n+'</b>'+metric[i];
         b.setAttribute('aria-pressed',String(filter===i));
-        b.onclick = () => { filter = i; draw(); };
+        b.onclick = () => {
+          filter = i;
+          draw();
+          el('kpi').children[i].focus({preventScroll:true});
+        };
         el('kpi').append(b);
       });
       el('filter').setAttribute('aria-pressed',String(filter===4));

@@ -816,6 +816,10 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       }
       await page.locator('.ex-label', { hasText: 'Термез' }).click();
       assert.equal(await page.innerText('#ex-city h2'), 'Термез');
+      assert.ok(await page.locator('#ex-city').evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Escape');
+      assert.equal(await page.innerText('.ex-label:focus'), 'Термез');
+      await page.keyboard.press('Enter');
       const estimate = await page.innerText('.ex-demographics summary');
       assert.match(estimate, /Курильщики 21\+\s*≈\s*[\d\s]+/);
       await page.click('.ex-demographics summary');
@@ -825,6 +829,10 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       assert.match(await page.innerText('#ex-distance'), /139 км/);
       await page.click('#ex-overview');
       await page.click('#ex-kpi button:nth-child(3)');
+      assert.equal(await page.getAttribute('#ex-kpi button:focus', 'aria-pressed'), 'true');
+      await page.locator('.ex-area').first().click();
+      await page.click('#ex-city-close');
+      assert.ok(await page.locator('.ex-area').first().evaluate(el => el === document.activeElement));
       assert.equal(await page.innerText('#ex-percent'), '39%', 'filter keeps the overall coverage');
       assert.ok(await page.locator('.ex-area').count() > 0);
       assert.equal(await page.locator('.ex-area span').first().innerText(), 'Вне радиуса');

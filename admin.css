@@ -261,3 +261,12 @@ button.a-row:hover { border-color: var(--acc-d); box-shadow: var(--shadow-card);
 .a-dim { color: var(--mut); }
 @media (max-width: 860px) { .a-log { flex-wrap: wrap; padding: 9px 12px; } .a-log-text { flex-basis: 100%; order: 3; } }
 .a-log .a-btn.sm { flex: 0 0 auto; }
+
+@media (min-width:861px) {
+  .a-nav a { transition:color .14s, background-color .14s; }
+  .a-nav a.on { box-shadow:inset 3px 0 var(--acc-d); font-weight:650; }
+  .a-row-main small { font-size:13px; line-height:1.45; }
+  .a-row-main b { font-size:15px; letter-spacing:-.015em; }
+  .a-drawer-head h2 { font-size:20px; font-weight:650; letter-spacing:-.03em; }
+  .a-drawer-body { overscroll-behavior:contain; }
+}

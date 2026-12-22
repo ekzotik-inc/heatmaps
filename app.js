@@ -7795,6 +7795,7 @@ async function startApp() {
     // Единственная доступная карта — открываем сразу, выбирать нечего.
     if (!isAdmin() && MAP_LIST.length === 1) { enterMap(MAP_LIST[0].id); return; }
     renderMapCards();
+    if (document.activeElement === document.body) box?.querySelector('.map-card')?.focus({ preventScroll: true });
   };
   const enterMap = m => {
     currentMap = m;
