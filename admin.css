@@ -270,3 +270,11 @@ button.a-row:hover { border-color: var(--acc-d); box-shadow: var(--shadow-card);
   .a-drawer-head h2 { font-size:20px; font-weight:650; letter-spacing:-.03em; }
   .a-drawer-body { overscroll-behavior:contain; }
 }
+
+@media (min-width:781px) {
+  .a-btn:not(.ghost):not(.danger),.a-chip.dark,.a-tabs button.on { color:var(--on-accent); }
+  .a-btn.danger-fill { background:var(--danger);border-color:var(--danger); }
+  .a-logo { background-color:#097382; }
+  .a-selbar { background:var(--card2);color:var(--ink); }
+  .a-selbar .a-btn { background:var(--acc-d); }
+}
