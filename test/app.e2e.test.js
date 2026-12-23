@@ -478,8 +478,11 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     assert.equal((await edit).status(), 200);
     // Удаление общего слоя на карте убирает его только с этой карты.
     const hidden = boss.page.waitForResponse(r => r.url().endsWith('/shared/layers/hide'));
-    await boss.page.click('[data-cpdel^="cpt_s_"]');
+    const removeFromMap = boss.page.locator('[data-cpdel^="cpt_s_"]');
+    await removeFromMap.click();
     assert.equal((await hidden).status(), 200);
+    // Response headers can arrive before mapsPost reads the body and redraws the list.
+    await removeFromMap.waitFor({ state: 'detached' });
     assert.equal(await boss.page.evaluate(() => customPtLayers.some(l => l.shared && l.name === 'Мои точки')), false, 'gone from this map');
     assert.deepEqual(await whereShared(), [[['*'], ['kg', 'other']]], 'still shared elsewhere');
     assert.deepEqual(boss.errors, []);
