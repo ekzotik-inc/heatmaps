@@ -609,7 +609,14 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
   // всех карт, роли и правила, память сервера.
   await t.test('the admin page manages layers, points, who sees a map and server memory', async () => {
     const boss = await open('boss', 'comdep');
+    const palette = await boss.page.evaluate(() => {
+      const side = getComputedStyle(document.querySelector('#side'));
+      const base = getComputedStyle(document.querySelector('#map'));
+      return [side.colorScheme, base.backgroundColor, base.filter];
+    });
+    assert.deepEqual(palette, ['dark', 'rgb(237, 241, 247)', 'none'], 'dark panels keep the map surface light');
     const [popup] = await Promise.all([boss.page.waitForEvent('popup'), boss.page.click('#admin-open')]);
+    await popup.waitForURL(/\/admin\.html$/, { waitUntil: 'commit' });
     assert.match(popup.url(), /\/admin\.html$/, 'the map opens the admin page in its own tab');
     await boss.close();
 
