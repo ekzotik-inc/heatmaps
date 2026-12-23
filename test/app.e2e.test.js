@@ -788,7 +788,12 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
         await route.fulfill({ response, body: (await response.text()).replace(PROD_SERVER, `window._HM_SERVER_URL = '${api.base}'`) });
       });
       await page.goto(web.base + '/index.html', { waitUntil: 'domcontentloaded' });
+      assert.equal(await page.locator('.uz-region:visible').count(), 14);
+      assert.equal(await page.locator('.uz-city:visible').count(), 12);
+      await page.click('.atlas-switch button:nth-child(2)');
+      assert.equal(await page.locator('.uz-shapes path:visible').count(), 6);
       await page.click('.atlas-switch button:nth-child(3)');
+      assert.equal(await page.locator('.uz-radii circle:visible').count(), 3);
       assert.equal(await page.innerText('#atlas-title'), 'Зоны покрытия');
       await page.fill('#auth-user', 'expansion.test');
       await page.fill('#auth-pass', 'example');
