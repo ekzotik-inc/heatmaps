@@ -864,6 +864,66 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     await s.close();
   });
 
+  await t.test('address review separates co-located shops, applies nearest exclusions and exports the reviewed rows', async () => {
+    const s = await open('viewer');
+    const { page } = s;
+    await page.waitForFunction(() => !!_updatePollTimer);
+    await page.click('[data-tab="tab-analysis"]');
+    const checks = await page.evaluate(() => {
+      const rec = (name, code, metres) => ({ name, code, lat: 41.31 + metres * 180 / (Math.PI * 6371000), lon: 69.24 });
+      const src = [rec('Магазин', 'A', 20), rec('Маркет', 'B', 20), rec('Киоск', 'C', 400), rec('Далеко', 'D', 500.2)];
+      customPtLayers = [
+        { id: 'src', name: 'Активная база', recs: src },
+        { id: 'ref', name: 'Ориентиры', recs: [rec('Центр', 'R', 0)] },
+        { id: 'ex', name: 'Исключения', recs: [rec('Рядом', 'X', 410), rec('Другая', 'A', 4000)] },
+      ];
+      selectedCities = []; boundSel = [];
+      addrSrcKeys = ['__cpt__src']; addrRefKeys = ['__cpt__ref']; rtExclKeys = ['__cpt__ex'];
+      rtRadius = 500; rtRadiusOp = 'lte'; rtExclRadius = 50; rtExclOp = 'gt';
+      const far = runAddrFilter().rejected.map(p => p.code);
+      rtExclOp = 'lt';
+      src.push({ ...src[0] });
+      addrMerge = true;
+      const merged = runAddrFilter();
+      src.pop(); addrMerge = false;
+      const other = rec('За пределами', 'O', 21);
+      other.fil = 'Самарканд';
+      customPtLayers[1].recs.push(other);
+      selectedCities = ['Ташкент'];
+      const inside = runAddrFilter().points[0]._nearRef.name;
+      addrOutside = true;
+      const outside = runAddrFilter().points[0]._nearRef.name;
+      addrOutside = false;
+      syncControls();
+      return [far, merged.merged, merged.points.length, inside, outside];
+    });
+    assert.deepEqual(checks, [['A', 'B'], 1, 2, 'Центр', 'За пределами']);
+    await page.click('#btn-addr-preview');
+    await page.waitForSelector('#ad-rows tr[data-index]');
+    assert.deepEqual(await page.locator('#ad-tabs b').allTextContents(), ['2', '1', '1']);
+    await page.click('#ad-rows button');
+    await page.waitForSelector('.leaflet-popup');
+    await page.click('[data-kind="rejected"]');
+    assert.match(await page.locator('#ad-rows').innerText(), /Рядом/);
+    await page.check('#ad-code');
+    assert.equal(await page.isVisible('#ad-results'), false);
+    await page.click('#btn-addr-preview');
+    assert.deepEqual(await page.locator('#ad-tabs b').allTextContents(), ['1', '2', '1']);
+    await page.uncheck('#ad-code');
+    await page.click('#btn-addr-preview');
+    await page.fill('#ad-search', 'Маркет');
+    const sheet = await page.evaluate(async () => {
+      await ensureSheetLibs();
+      let rows;
+      XLSX.writeFile = wb => { rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 }); };
+      await exportRetraffic();
+      return [rows.length, rows[1][1], rows[0].includes('Объём')];
+    });
+    assert.deepEqual(sheet, [2, 'Маркет', false]);
+    assert.deepEqual(s.errors, []);
+    await s.close();
+  });
+
   await t.test('admin signs in and the map starts without page errors', async () => {
     const s = await open('boss');
     assert.deepEqual(s.errors, []);

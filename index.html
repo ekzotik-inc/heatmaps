@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.1/maplibre-gl.css"/>
-  <link rel="stylesheet" href="style.css?v=20261225b"/>
+  <link rel="stylesheet" href="style.css?v=20261226a"/>
 </head>
 <body>
 
@@ -213,58 +213,55 @@
       <div class="tab-panel" id="tab-analysis">
         <div class="addr-intro">
           <b>Адресная программа</b>
-          <span>Отберите точки рынка по расстоянию до наших и выгрузите список в Excel. Три шага сверху вниз.</span>
+          <span>Территория задаётся фильтрами карты. Расстояния считаются по прямой.</span><span id="ad-area"></span>
         </div>
 
         <!-- Step 1: Source -->
         <div class="addr-step">
-          <div class="addr-step-label"><span class="addr-num">1</span> Что анализируем
-            <span class="tip-icon" data-tip="Можно отметить несколько слоёв — их точки объединяются в один список. Точки с одинаковыми координатами не задваиваются.">ⓘ</span></div>
+          <div class="addr-step-label"><span class="addr-num">1</span> Где искать
+            <span class="tip-icon" data-tip="Можно отметить несколько слоёв — их точки объединяются в один список. По умолчанию каждая строка учитывается отдельно.">ⓘ</span></div>
           <div id="addr-src-list"></div>
+          <label class="ad-rule"><input type="checkbox" id="ad-merge">Объединять записи с одинаковым кодом и координатами</label>
         </div>
 
         <!-- Step 2: Distance -->
         <div class="addr-step">
-          <div class="addr-step-label"><span class="addr-num">2</span> Расстояние до
+          <div class="addr-step-label"><span class="addr-num">2</span> Ближайший ориентир
             <span class="tip-icon" data-tip="Можно отметить несколько слоёв точек — расстояние считается до ближайшей точки среди всех отмеченных.">ⓘ</span></div>
           <div id="addr-ref-list"></div>
+          <label class="ad-rule"><input type="checkbox" id="ad-outside">Учитывать ориентиры за пределами отбора</label>
           <div class="addr-dist-row">
-            <select id="op-rt-radius" class="op-sel">
-              <option value="lte">≤</option>
-              <option value="lt">&lt;</option>
-              <option value="gte">≥</option>
-              <option value="gt">&gt;</option>
+            <select id="op-rt-radius" class="op-sel" aria-label="Расстояние до ориентира">
+              <option value="lte">Не дальше</option><option value="lt">Ближе чем</option>
+              <option value="gte">Не ближе</option><option value="gt">Дальше чем</option>
             </select>
             <span class="dist-ctl"><input type="number" class="dist-num" id="n-rt-radius" min="0" step="any" inputmode="decimal" aria-label="Расстояние до ориентира"/><select class="dist-unit" id="u-rt-radius" aria-label="Единица расстояния"><option value="m">м</option><option value="km">км</option></select></span>
           </div>
           <input type="range" class="full" id="s-rt-radius" min="0" max="1000" step="1" value="0" aria-label="Расстояние до ориентира"/>
-          <div class="dist-scale" aria-hidden="true"><span>10 м</span><span>1 км</span><span>300 км</span></div>
+          <div class="ad-presets" data-distance="rt-radius"></div>
         </div>
 
         <!-- Step 3: Exclusions -->
         <div class="addr-step" id="addr-excl-block">
-          <div class="addr-step-label"><span class="addr-num">3</span> Исключить, если рядом уже есть
-            <span class="tip-icon" data-tip="Из адресной программы убираются кандидаты, рядом с которыми уже есть точка отмеченных слоёв. Совпадение по колонке code исключает адрес независимо от расстояния.">ⓘ</span></div>
+          <div class="addr-step-label"><span class="addr-num">3</span> Что исключить
+            <span class="tip-icon" data-tip="Расстояние проверяется до ближайшей точки из всех слоёв исключений, в том числе за границей отбора. Снимите все отметки, чтобы отключить исключения.">ⓘ</span></div>
           <div id="rt-excl-list"></div>
           <div class="addr-dist-row" style="margin-top:8px">
-            <span style="font-size:11px;color:var(--dim)" id="rt-excl-op-label">ближе чем</span>
-            <select id="op-rt-excl" class="op-sel">
-              <option value="lt">&lt;</option>
-              <option value="lte">≤</option>
-              <option value="gt">&gt;</option>
-              <option value="gte">≥</option>
+            <select id="op-rt-excl" class="op-sel" aria-label="Условие исключения">
+              <option value="lte">Не дальше</option><option value="lt">Ближе чем</option>
+              <option value="gte">Не ближе</option><option value="gt">Дальше чем</option>
             </select>
             <span class="dist-ctl"><input type="number" class="dist-num" id="n-rt-excl" min="0" step="any" inputmode="decimal" aria-label="Расстояние для исключения"/><select class="dist-unit" id="u-rt-excl" aria-label="Единица расстояния"><option value="m">м</option><option value="km">км</option></select></span>
           </div>
           <input type="range" class="full" id="s-rt-excl" min="0" max="1000" step="1" value="0" aria-label="Расстояние для исключения"/>
-          <div class="dist-scale" aria-hidden="true"><span>10 м</span><span>1 км</span><span>300 км</span></div>
+          <div class="ad-presets" data-distance="rt-excl"></div>
+          <label class="ad-rule"><input type="checkbox" id="ad-code">Исключать совпадения кода на любом расстоянии</label>
           <div class="addr-hint" id="rt-excl-hint"></div>
         </div>
 
-        <!-- Actions -->
+        <p id="ad-summary"></p>
         <div class="addr-actions">
-          <button class="addr-act ghost" id="btn-addr-preview" type="button">Показать на карте</button>
-          <button class="addr-act" id="btn-retraffic-export" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg> Скачать Excel</button>
+          <button class="addr-act" id="btn-addr-preview" type="button">Применить условия</button>
         </div>
       </div>
 
@@ -312,6 +309,17 @@
   </button>
   <div id="side-backdrop"></div>
   <div id="map"></div>
+  <section id="ad-results" aria-label="Результаты адресной программы" hidden>
+    <div class="ad-header">
+      <strong id="ad-total" aria-live="polite"></strong>
+      <input type="search" id="ad-search" placeholder="Название, код или адрес" aria-label="Поиск по результатам">
+      <button type="button" id="btn-retraffic-export">Скачать Excel</button>
+      <button type="button" id="ad-close" title="Закрыть результаты" aria-label="Закрыть результаты">×</button>
+    </div>
+    <div id="ad-tabs"></div>
+    <div id="ad-scroll"><table><thead><tr><th>Название и код</th><th>Адрес</th><th>Ориентир</th><th>По прямой</th><th>Основание</th></tr></thead><tbody id="ad-rows"></tbody></table></div>
+    <div id="ad-footer"><span id="ad-info"></span><button id="ad-prev" type="button" aria-label="Предыдущая страница">‹</button><button id="ad-next" type="button" aria-label="Следующая страница">›</button></div>
+  </section>
   <div id="city-bar">
     <div id="city-filter" class="city-filter">
       <button id="city-filter-trigger" class="city-filter-trigger" type="button" aria-haspopup="dialog" aria-expanded="false">
@@ -625,7 +633,7 @@
 (function bootApp() {
   var msg = document.getElementById('boot-msg');
   var s = document.createElement('script');
-  s.src = 'app.js?v=20261225b'; // bump to bust cache when app.js changes
+  s.src = 'app.js?v=20261226a'; // bump to bust cache when app.js changes
   s.onload = function () {
     var b = document.getElementById('boot-overlay');
     if (b) b.remove();

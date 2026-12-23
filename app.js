@@ -191,7 +191,7 @@ function syncDistCtl(k, m) {
   if (sl) { sl.value = distToSlider(m); fillSlider(sl); }
   if (num && document.activeElement !== num) {
     const km = m >= 1000;
-    num.value = km ? String(+(m / 1000).toFixed(3)) : String(Math.round(m));
+    num.value = String(km ? m / 1000 : m);
     if (unit) unit.value = km ? 'km' : 'm';
   }
 }
@@ -203,6 +203,7 @@ function wireDistCtl(k, set, get) {
     const v = parseFloat(String(num.value).replace(',', '.'));
     if (!isFinite(v) || v <= 0) return;           // пустое/ноль — ждём ввода
     const m = v * (unit.value === 'km' ? 1000 : 1);
+    if (!Number.isFinite(m)) return;
     set(m);
     if (sl) { sl.value = distToSlider(m); fillSlider(sl); }
   };
@@ -415,10 +416,11 @@ function recInCities(r) {
 }
 // Единая проверка «точка видна при текущем отборе»: города + «Границы».
 function recInSelection(r) { return recInCities(r) && boundsHold(r); }
-// Подпись для точек за пределами текущего отбора (легенда адрески).
-function outsideSelectionLabel() {
-  if (boundsActive()) return boundFilter.mode === 'out' ? 'внутри выбранных зон' : 'вне выбранных зон';
-  if (hasCityFilter() && !allCitiesSelected()) return 'за городом';
+function outsideSelectionLabel(point) {
+  if (boundsActive() && (!point || !boundsHold(point))) {
+    return boundFilter.mode === 'out' ? 'внутри выбранных зон' : 'вне выбранных зон';
+  }
+  if (hasCityFilter() && !allCitiesSelected()) return 'вне выбранных городов';
   return 'за пределами отбора';
 }
 function selectionActive() { return (hasCityFilter() && !allCitiesSelected()) || boundsActive(); }
@@ -475,7 +477,8 @@ let rtRadius    = 1000;           // distance threshold (m)
 let rtRadiusOp  = 'lte';         // lte ≤ | lt < | gte ≥ | gt >
 let rtExclRadius = 150;          // exclusion proximity (m)
 let rtExclOp    = 'lt';          // exclusion operator
-let rtExclKeys  = [];            // layer keys to exclude (shipment mode)
+let rtExclKeys = [];
+let addrMerge = false, addrOutside = false, addrCode = false;
 
 // Custom point layers (user-uploaded marker sets)
 let customPtLayers = [];      // [{ id, name, color, visible, recs: [], _group: L.LayerGroup }]
@@ -1369,6 +1372,10 @@ function refreshHeatMax() {
 }
 
 function renderHeat() {
+  if (addrReport || adEl('tab-analysis').classList.contains('active')) {
+    if (addrReport && addrReport.area !== selectionKey() + cityScope) clearAddrPreview();
+    syncExclHint();
+  }
   let needsUiRefresh = false;
   const selKey = selectionKey();
   heatKeys.forEach(k => {
@@ -1735,20 +1742,6 @@ function updateLayerLegend() {
       items.push({ key: 'p:' + l.id, color: l.color, ramp: l.density ? zoneScaleBar(layerZoneGrad(l)) : '', name: l.name, count: shownCount(l) });
     }
   });
-  // Превью адресной программы рисуется поверх слоёв (оранжевые кандидаты и
-  // синие ориентиры) — без строк в легенде было непонятно, что это за точки.
-  if (addrPreview) {
-    items.push({ color: '#FF8C00', name: 'Адресная программа', count: addrPreview.count });
-    const outName = outsideSelectionLabel();
-    (addrPreview.refLayers || []).forEach(g => {
-      const l = customPtLayers.find(x => x.id === g.id);
-      // Слой выключен — его метки не нарисованы, ориентиры внутри видны
-      // только синими кружками: тогда они тоже идут своей строкой.
-      const layerShown = !!(l && l.visible && shownCount(l));
-      if (g.inside && !layerShown) items.push({ color: '#6C8EFF', name: g.name, count: g.inside });
-      if (g.outside) items.push({ color: '#6C8EFF', name: g.name, note: outName, count: g.outside });
-    });
-  }
   // Выбранные районы и свои зоны: имя и площадь каждой, ниже — сумма.
   const zones = activeBoundZones();
   if (hoveredLayer) emphasizeLayers('');
@@ -2878,6 +2871,7 @@ function updateCityFilterSummary() {
 }
 
 function scheduleCityFilterUpdate() {
+  clearAddrPreview();
   renderCityInfo();
   // Frame only after the selected layers have been rebuilt; otherwise visiblePts()
   // still describes the previous city selection.
@@ -5530,6 +5524,9 @@ const PLAIN_SETTINGS = [
   ['incomeHeatOn', 'boolean', () => incomeHeatOn, v => { incomeHeatOn = v; }],
   ['coresOn', 'boolean', () => coresOn, v => { coresOn = v; }],
   ['showHeatAll', 'boolean', () => showHeatAll, v => { showHeatAll = v; }],
+  ['addrMerge', 'boolean', () => addrMerge, v => { addrMerge = v; }],
+  ['addrOutside', 'boolean', () => addrOutside, v => { addrOutside = v; }],
+  ['addrCode', 'boolean', () => addrCode, v => { addrCode = v; }],
   ['rtRadius', 'number', () => rtRadius, v => { rtRadius = v; }],
   ['rtRadiusOp', 'string', () => rtRadiusOp, v => { rtRadiusOp = v; }],
   ['rtExclRadius', 'number', () => rtExclRadius, v => { rtExclRadius = v; }],
@@ -5701,6 +5698,7 @@ function applyViewState(st) {
   // Цвета уровней дохода идут в стили районов — берём только корректный hex.
   if (st.incCol) Object.keys(incCol).forEach(k => { incCol[k] = safeColor(st.incCol[k], incCol[k]); });
   applyCitySelection(st);
+  addrMerge = addrOutside = addrCode = false;
   applyPlainSettings(st);
   // Общая яркость убрана из интерфейса — старое значение не применяем, иначе
   // его нельзя было бы вернуть назад.
@@ -5719,6 +5717,7 @@ function applyViewState(st) {
 }
 
 function applySnapshot(st) {
+  clearAddrPreview();
   activeRestoreId = st._restoreId || '';
   // ВАЖНО: наши точки восстанавливаются ПЕРВЫМИ. От них считается nd в
   // тепловых слоях ниже — при обратном порядке покрытие посчиталось бы по
@@ -6015,17 +6014,12 @@ function rtExclLayerName(k) {
   return cpt ? cpt.name : k;
 }
 
-// Build the exclusion-layer checkbox list. Default-selects any Re-traffic layer.
+// Build the exclusion-layer checkbox list. An empty selection stays empty.
 function buildRtExclUI() {
   const box = document.getElementById('rt-excl-list');
   if (!box) return;
   const keys = rtExclLayerKeys();
 
-  // Auto-select Re-traffic layer the first time
-  if (!rtExclKeys.length) {
-    const rt = keys.find(k => /re.?traffic|ретрафик/i.test(rtExclLayerName(k)));
-    if (rt) rtExclKeys = [rt];
-  }
   rtExclKeys = rtExclKeys.filter(k => keys.includes(k));
 
   if (!keys.length) {
@@ -6042,56 +6036,67 @@ function buildRtExclUI() {
       else rtExclKeys.push(k);
       cb.classList.toggle('on', rtExclKeys.includes(k));
       cb.setAttribute('aria-pressed', String(rtExclKeys.includes(k)));
-      syncExclHint();
-      saveState();
+      addrChanged();
     });
   });
   syncExclHint();
 }
 
-const OP_LABELS = { lte: '≤', lt: '<', gte: '≥', gt: '>' };
+const OP_LABELS = { lte: 'не дальше', lt: 'ближе чем', gte: 'не ближе', gt: 'дальше чем' };
 function opLabel(op) { return OP_LABELS[op] || op; }
 const cmpDist = (d, thresh, op) =>
   op === 'lte' ? d <= thresh : op === 'lt' ? d < thresh : op === 'gte' ? d >= thresh : d > thresh;
 
-// Что сейчас показано превью адресной программы — для строк в легенде.
-// null — превью не на карте.
-let addrPreview = null;
-function syncAddrPreviewBtn() {
-  const btn = document.getElementById('btn-addr-preview');
-  if (!btn) return;
-  btn.innerHTML = addrPreview ? `${uiIcon('x', 15)} Убрать с карты` : `${uiIcon('eye', 15)} Показать на карте`;
-  btn.classList.toggle('on', !!addrPreview);
+let addrReport = null, addrEpoch = 0;
+const adEl = id => document.getElementById(id);
+const adNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
+const addrDistance = m => adNumber.format(m) + ' м';
+function adArea() {
+  const areas = boundsActive() ? ' · ' + (boundFilter.mode === 'out' ? 'Вне зон ' : 'В зонах ') +
+    activeBoundZones().map(z => z.name).join(', ') : '';
+  return selectedCityLabel() + (hasCityFilter() ? cityScope === 'city' ? ' · Город' : ' · С областью' : '') + areas;
 }
 function clearAddrPreview() {
+  addrEpoch++;
+  if (!addrReport) return;
   addrLayer.clearLayers();
-  if (addrPreview) { addrPreview = null; updateLayerLegend(); }
-  syncAddrPreviewBtn();
+  addrReport.popup?.remove();
+  adRenderer.remove();
+  addrReport = null;
+  adEl('ad-results').hidden = true;
+  adEl('app').classList.remove('ad-review');
+  adEl('btn-addr-preview').textContent = 'Применить условия';
+  map.invalidateSize({ animate: false });
+  updateLayerLegend();
 }
-
-/* Объясняет шаг исключений живым текстом: какой оператор выбран, то и пишем.
-   Раньше подпись была жёстко «ближе чем», хотя оператор мог стоять на «>» —
-   и тогда правило означало ровно обратное. */
 function syncExclHint() {
-  const label = document.getElementById('rt-excl-op-label');
-  const hint  = document.getElementById('rt-excl-hint');
-  if (!label || !hint) return;
-  const far = rtExclOp === 'gt' || rtExclOp === 'gte';
-  label.textContent = far ? 'дальше чем' : 'ближе чем';
-  const n = rtExclKeys.length;
-  if (!n) {
-    hint.className = 'addr-hint';
-    hint.textContent = 'Ни один слой не отмечен — исключения не применяются.';
-    return;
+  const on = !!rtExclKeys.length;
+  adEl('ad-area').textContent = adArea();
+  adEl('ad-merge').checked = addrMerge;
+  adEl('ad-outside').checked = addrOutside;
+  adEl('ad-code').checked = addrCode;
+  adEl('ad-code').disabled = !on;
+  adEl('rt-excl-hint').textContent = on
+    ? 'Проверяем ближайшую точку исключений на всей карте, включая соседние территории.'
+    : 'Исключения выключены. Отметьте нужные слои выше.';
+  adEl('ad-summary').textContent = !addrSrcKeys.length || !addrRefKeys.length
+    ? 'Выберите исходный слой и ориентиры.'
+    : 'Отобрать «' + addrSrcName() + '» ' + opLabel(rtRadiusOp) + ' ' + addrDistance(rtRadius) +
+      ' от «' + addrRefName() + '». ' + (on ? 'Исключить адреса ' + opLabel(rtExclOp) + ' ' + addrDistance(rtExclRadius) +
+      ' от «' + rtExclKeys.map(rtExclLayerName).join(', ') + '»' + (addrCode ? ' или с тем же кодом' : '') + '.' : '');
+  if (addrSrcKeys.some(k => addrRefKeys.includes(k))) adEl('ad-summary').textContent +=
+    ' Внимание! Один слой выбран и как источник, и как ориентир. Расстояние до самой точки — 0 м.';
+  if (addrSrcKeys.some(k => rtExclKeys.includes(k))) adEl('ad-summary').textContent +=
+    ' Источник также выбран в исключениях. Его точки совпадают сами с собой.';
+  for (const button of document.querySelectorAll('[data-meters]')) {
+    button.setAttribute('aria-pressed', String(+button.dataset.meters ===
+      (button.parentElement.dataset.distance === 'rt-radius' ? rtRadius : rtExclRadius)));
   }
-  const layers = n === 1 ? 'отмеченного слоя' : `отмеченных слоёв (${n})`;
-  if (far) {
-    hint.className = 'addr-hint warn';
-    hint.textContent = `Уберём адреса, у которых ближайшая точка ${layers} ДАЛЬШЕ ${fmtD(rtExclRadius)}. Обычно нужен обратный знак — «<» или «≤».`;
-  } else {
-    hint.className = 'addr-hint';
-    hint.textContent = `Уберём адреса, рядом с которыми уже есть точка ${layers} — ближе ${fmtD(rtExclRadius)}.`;
-  }
+}
+function addrChanged() {
+  clearAddrPreview();
+  syncExclHint();
+  saveState();
 }
 
 /* Returns all available source layers for address program (name → key map) */
@@ -6111,6 +6116,7 @@ function addrSrcOptions() {
    Список тумблеров, как в шаге «Исключить»: выпадающий список позволял
    выбрать только один слой. */
 function buildAddrSrcSel() {
+  if (addrReport) clearAddrPreview();
   const box = document.getElementById('addr-src-list');
   if (!box) return;
   const opts = addrSrcOptions();
@@ -6135,15 +6141,12 @@ function buildAddrSrcSel() {
         }
         cb.classList.toggle('on', addrSrcKeys.includes(k));
         buildAddrSrcSel();
-        clearAddrPreview();
-        saveState();
+        addrChanged();
       });
     });
   }
-  const exclBlock = document.getElementById('addr-excl-block');
-  // Исключения работают, когда среди выбранных есть слой со значениями.
-  if (exclBlock) exclBlock.style.display = addrSrcHasVol() ? '' : 'none';
   buildAddrRefSel();
+  syncExclHint();
 }
 
 /* Слои-источники, разложенные по типу. */
@@ -6181,7 +6184,7 @@ function buildAddrRefSel() {
   });
   const valid = new Set(opts.map(o => o.key));
   addrRefKeys = addrRefKeys.filter(k => valid.has(k));
-  if (!addrRefKeys.length && opts.length && addrAutoPick()) addrRefKeys = [opts[0].key];
+  if (!addrRefKeys.length && opts.length && addrAutoPick()) addrRefKeys = [(opts.find(o => !addrSrcKeys.includes(o.key)) || opts[0]).key];
 
   if (!opts.length) {
     box.innerHTML = '<div class="rt-excl-empty">Нет точек — загрузите их на вкладке «Точки».</div>';
@@ -6201,8 +6204,7 @@ function buildAddrRefSel() {
       }
       cb.classList.toggle('on', addrRefKeys.includes(k));
       buildAddrRefSel();
-      clearAddrPreview();
-      saveState();
+      addrChanged();
     });
   });
 }
@@ -6220,99 +6222,97 @@ function addrRefName() {
   return names.length <= 2 ? names.join(' + ') : `${names[0]} и ещё ${names.length - 1}`;
 }
 
-/* Точки-ориентиры для расчёта расстояния. Одна точка, попавшая в два слоя,
-   не должна считаться дважды — сводим по координатам и помним слой, чтобы
-   показать его в карточке кандидата. */
+// Use the same city and polygon rules as the map, before choosing the nearest point.
 function addrRefPoints() {
-  const byCoord = new Map();
-  addrRefLayers().forEach(l => {
+  const refs = [];
+  for (const l of addrRefLayers()) {
     for (const r of l.recs) {
-      const key = (+r.lat).toFixed(5) + '|' + (+r.lon).toFixed(5);
-      if (!byCoord.has(key)) byCoord.set(key, { ...r, _layerName: l.name, _layerId: l.id });
-    }
-  });
-  return [...byCoord.values()];
-}
-
-/* Точки всех выбранных слоёв одним списком. Одна и та же точка, попавшая в
-   два слоя, в адресной программе должна быть одним адресом — поэтому
-   объединяем по координатам, запоминая, из каких слоёв она пришла. */
-function addrSrcRecs() {
-  const byCoord = new Map();
-  addrSrcLayers().forEach(l => {
-    for (const r of l.recs) {
-      const key = (+r.lat).toFixed(5) + '|' + (+r.lon).toFixed(5);
-      const prev = byCoord.get(key);
-      if (prev) {
-        if (!prev._srcNames.includes(l.name)) prev._srcNames.push(l.name);
-        // Значение берём максимальное из слоёв — точка «весит» столько,
-        // сколько её самый крупный источник.
-        if (l.heat && (prev.vol_total == null || (r.vol || 0) > prev.vol_total)) prev.vol_total = r.vol || 0;
-        continue;
-      }
-      byCoord.set(key, { ...r, vol_total: l.heat ? (r.vol || 0) : null, _srcNames: [l.name] });
-    }
-  });
-  return [...byCoord.values()];
-}
-
-/* Core filter: returns { points, excluded, srcName, hasVol, noRef } */
-function runAddrFilter() {
-  const hasVol = addrSrcHasVol();   // хотя бы один слой со значениями
-  const srcName = addrSrcName();
-
-  let points = addrSrcRecs();
-  if (selectionActive()) points = points.filter(recInSelection);
-
-  const refPts = addrRefPoints();
-
-  // Attach nearest reference-point distance AND the ref point itself
-  const refIx = buildPtIndex(refPts);
-  points.forEach(p => {
-    const n = nearestPt(refIx, p.lat, p.lon);
-    p._distOwn = n ? Math.round(n.dist) : Infinity;
-    p._nearRef = n ? n.ref : null;   // reference point object
-  });
-
-  // Фильтр по объёму точки убран по просьбе владельца: адресную программу
-  // задают расстояние до ориентиров и исключения.
-
-  // Distance to the reference layer (our points)
-  points = points.filter(p => cmpDist(p._distOwn, rtRadius, rtRadiusOp));
-
-  // Exclusion (heat-layer sources)
-  let excluded = 0;
-  if (hasVol) {
-    const exclRecs = [];
-    rtExclKeys.forEach(k => {
-      if (DS[k] && DS[k].recs) exclRecs.push(...DS[k].recs);
-      const cpt = customPtLayers.find(l => '__cpt__' + l.id === k);
-      if (cpt) exclRecs.push(...cpt.recs);
-    });
-    if (exclRecs.length) {
-      const isExcl = p => exclRecs.some(r => {
-        if (r.code && p.code && r.code === p.code) return true;
-        return cmpDist(hav(p.lat, p.lon, r.lat, r.lon), rtExclRadius, rtExclOp);
-      });
-      excluded = points.filter(isExcl).length;
-      points = points.filter(p => !isExcl(p));
+      if (addrOutside || recInSelection(r)) refs.push({ ...r, _layerName: l.name, _layerId: l.id });
     }
   }
-
-  return { points, excluded, srcName, hasVol, noRef: !refPts.length };
+  return refs;
 }
 
-/* Show filtered points on map */
+const addressCode = r => String(r.code ?? '').trim();
+function addrSrcRecs() {
+  const rows = [], seen = new Map();
+  for (const l of addrSrcLayers()) {
+    for (const r of l.recs) {
+      if (!recInSelection(r)) continue;
+      const code = addressCode(r);
+      // A shared location alone never proves two businesses are the same.
+      const key = addrMerge && code ? JSON.stringify([code, +r.lat, +r.lon]) : null;
+      const prior = key && seen.get(key);
+      if (prior) {
+        prior._copies++;
+        if (!prior._srcNames.includes(l.name)) prior._srcNames.push(l.name);
+        if (l.heat && (prior.vol_total == null || r.vol > prior.vol_total)) prior.vol_total = r.vol || 0;
+        continue;
+      }
+      const row = { ...r, _copies: 1, _srcNames: [l.name], vol_total: l.heat ? r.vol || 0 : null };
+      rows.push(row);
+      if (key) seen.set(key, row);
+    }
+  }
+  return rows;
+}
+
+function runAddrFilter() {
+  const refs = buildPtIndex(addrRefPoints()), exclusions = [], codes = new Map();
+  for (const k of rtExclKeys) {
+    const layer = DS[k] || customPtLayers.find(l => '__cpt__' + l.id === k);
+    for (const r of layer?.recs || []) {
+      const ref = { lat: r.lat, lon: r.lon, layer: layer.name, name: r.name };
+      exclusions.push(ref);
+      if (addrCode && addressCode(r)) codes.set(addressCode(r), ref);
+    }
+  }
+  const ix = buildPtIndex(exclusions);
+  const points = [], rejected = [], outside = [];
+  let merged = 0;
+  for (const p of addrSrcRecs()) {
+    merged += p._copies - 1;
+    const near = nearestPt(refs, p.lat, p.lon);
+    if (!near) continue;
+    p._nearRef = near.ref;
+    p._distOwn = near.dist;
+    p._external = !recInSelection(near.ref);
+    if (!cmpDist(near.dist, rtRadius, rtRadiusOp)) {
+      p._reason = 'Не выполнено условие «' + opLabel(rtRadiusOp) + ' ' + addrDistance(rtRadius) + '»';
+      outside.push(p);
+      continue;
+    }
+    const match = codes.get(addressCode(p));
+    const closest = nearestPt(ix, p.lat, p.lon);
+    if (match || (closest && cmpDist(closest.dist, rtExclRadius, rtExclOp))) {
+      const hit = match || closest.ref;
+      p._reason = (match ? 'Совпал код ' + addressCode(p) : addrDistance(closest.dist)) +
+        ' · ' + [hit.layer, hit.name].filter(Boolean).join(' / ');
+      rejected.push(p);
+    } else {
+      p._reason = p._external ? 'Ориентир ' + outsideSelectionLabel(p._nearRef) : 'Соответствует условиям';
+      points.push(p);
+    }
+  }
+  points.sort((a, b) => (b.vol_total || 0) - (a.vol_total || 0));
+  return { points, rejected, outside, merged, excluded: rejected.length,
+    srcName: addrSrcName(), hasVol: addrSrcHasVol(), noRef: !refs.arr.length };
+}
+
 // Адресная программа читает записи слоя-источника и слоёв-исключений напрямую.
 // Записи тепловых слоёв грузятся лениво, поэтому без явной подгрузки фильтр
 // считал бы по пустым массивам: ноль точек у источника и «исключено 0»,
 // причём молча — результат выглядел бы правдоподобным.
 async function ensureAddrLayers() {
-  const keys = [...addrSrcKeys, ...rtExclKeys].filter(k => DS[k] && DS[k]._recordsLoaded === false);
+  const keys = [...new Set([...addrSrcKeys, ...rtExclKeys])].filter(k => DS[k] && DS[k]._recordsLoaded === false);
   if (!keys.length) return true;
   toast('Загружаем данные слоёв…', 'info', 2500);
   try {
     await ensureLayerRecords(keys);
+    // Large layers resolve their display promise after the first chunk.
+    // Wait for the complete records before calculating distances or totals.
+    await Promise.all(keys.map(k => DS[k]?._recordsLoad));
+    if (keys.some(k => !DS[k]?._recordsLoaded)) throw new Error('Слой ещё не загружен');
     return true;
   } catch (e) {
     toast('Не удалось загрузить данные слоёв: ' + (e.message || 'ошибка связи'), 'err', 5000);
@@ -6320,114 +6320,189 @@ async function ensureAddrLayers() {
   }
 }
 
+const adKinds = {
+  points: ['Подходят', '#078d83'],
+  rejected: ['Исключены', '#cc693e'],
+  outside: ['Не прошли по расстоянию', '#617693'],
+};
+const adPageSize = 50;
+map.createPane('address');
+map.getPane('address').style.zIndex = 632;
+const adRenderer = L.canvas({ pane: 'address' });
+const adFocus = L.layerGroup();
+const adPos = p => [p.lat, p.lon];
+const adRefName = p => p._nearRef.name || p._nearRef.code || p._nearRef.dms || p._nearRef._layerName;
+
 async function previewAddrOnMap() {
-  // Повторный клик убирает превью — иначе оранжевые точки некуда девать.
-  if (addrPreview) { clearAddrPreview(); return; }
-  if (!(await ensureAddrLayers())) return;
   clearAddrPreview();
-  const { points, noRef } = runAddrFilter();
-  // Без референсных точек фильтр по расстоянию не имеет смысла — говорим прямо,
-  // а не «нет точек по фильтрам» (частый случай на карте KG).
-  if (noRef) { toast(`Нет точек-ориентиров («${addrRefName()}») — загрузите их во вкладке «Точки»`, 'err', 5000); return; }
-  if (!points.length) { toast('Нет точек по текущим фильтрам', 'warn'); return; }
+  if (!addrSrcKeys.length || !addrRefKeys.length) {
+    toast('Выберите исходные слои и хотя бы один слой ориентиров.', 'warn'); return;
+  }
+  const epoch = addrEpoch;
+  const btn = adEl('btn-addr-preview');
+  btn.disabled = true;
+  btn.textContent = 'Загрузка слоёв…';
+  try {
+    if (!await ensureAddrLayers() || epoch !== addrEpoch) return;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Применить условия';
+  }
+  const report = runAddrFilter();
+  if (report.noRef) {
+    toast(selectionActive() && !addrOutside ? 'В выбранной территории нет ориентиров. Измените территорию или разрешите поиск за её пределами.' : 'Нет ориентиров. Проверьте слои на вкладке «Точки».', 'warn', 6500);
+    return;
+  }
+  const total = report.points.length + report.rejected.length + report.outside.length;
+  if (!total) { toast('В выбранной территории нет исходных адресов.', 'warn'); return; }
+  report.area = selectionKey() + cityScope;
+  addrReport = report;
+  adEl('ad-results').hidden = false;
+  adEl('app').classList.add('ad-review');
+  adEl('btn-addr-preview').textContent = 'Пересчитать';
+  adEl('ad-total').textContent = 'Адресов · ' + total.toLocaleString('ru-RU') + (report.merged ? ' (объединено повторов ' + report.merged + ')' : '');
+  adEl('ad-tabs').innerHTML = Object.entries(adKinds).map(([key, [title, color]]) =>
+    `<button type="button" data-kind="${key}"><i style="background:${color}"></i>${title} <b>${report[key].length.toLocaleString('ru-RU')}</b></button>`).join('');
+  map.invalidateSize({ animate: false });
+  showAddressTab('points');
+}
 
-  const refLabel = addrRefName();
-  const srcLayer = addrSrcUnitLayer();   // единица значения, если она общая для слоёв
-  const multiSrc = addrSrcKeys.length > 1;
-  const multiRef = addrRefLayers().length > 1;
-
-  // Collect unique nearest-ref points to highlight
-  const usedRefs = new Map(); // key = 'lat|lon' → ref object
-  points.forEach(p => {
-    if (p._nearRef) {
-      const key = p._nearRef.lat.toFixed(6) + '|' + p._nearRef.lon.toFixed(6);
-      usedRefs.set(key, p._nearRef);
-    }
+function showAddressTab(kind) {
+  addrReport.kind = kind;
+  adEl('ad-search').value = '';
+  adEl('ad-tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
+  filterAddressRows();
+}
+function filterAddressRows() {
+  const a = addrReport;
+  if (!a) return;
+  const query = adEl('ad-search').value.trim().toLowerCase();
+  a.rows = a[a.kind].filter(p => !query || [p.name, p.addr, addressCode(p), adRefName(p), p._reason]
+    .some(x => String(x || '').toLowerCase().includes(query)));
+  a.page = 0;
+  a.selected = -1;
+  a.popup?.remove();
+  addrLayer.clearLayers();
+  adFocus.clearLayers().addTo(addrLayer);
+  renderAddressTable();
+  const btn = adEl('btn-retraffic-export');
+  btn.disabled = a.kind !== 'points' || !a.rows.length;
+  btn.textContent = a.kind === 'points' ? 'Скачать Excel · ' + a.rows.length : 'Excel только для подходящих';
+  const bounds = L.latLngBounds([]);
+  const marker = (p, color, size) => L.circleMarker(adPos(p), {
+    renderer: adRenderer, pane: 'address', radius: size, fillColor: color, color: '#fff',
+    fillOpacity: .96, weight: 1.6, bubblingMouseEvents: false,
   });
-
-  // Draw dashed lines from source point to nearest ref
-  points.forEach(p => {
-    if (!p._nearRef) return;
-    const line = L.polyline(
-      [[p.lat, p.lon], [p._nearRef.lat, p._nearRef.lon]],
-      { color: '#FF8C00', weight: 1.2, opacity: 0.45, dashArray: '5 6' }
-    );
-    addrLayer.addLayer(line);
+  const refs = new Set(a.rows.map(p => p._nearRef));
+  for (const ref of refs) {
+    marker(ref, '#8254c9', 7).bindTooltip(esc(ref.name || ref._layerName), { className: 'tt' }).addTo(addrLayer);
+  }
+  // One marker can represent multiple independent rows at the same location.
+  const sites = new Map();
+  a.rows.forEach((p, i) => {
+    const key = p.lat + '|' + p.lon;
+    if (!sites.has(key)) sites.set(key, []);
+    sites.get(key).push(i);
   });
+  for (const indices of sites.values()) {
+    const p = a.rows[indices[0]];
+    bounds.extend(adPos(p));
+    const multi = indices.length > 1;
+    marker(p, adKinds[a.kind][1], multi ? 7 : 5)
+      .bindTooltip(() => multi ? 'Записей · ' + indices.length + '<br>Повторный клик — следующая запись'
+        : esc(p.name || p.addr || 'Точка') + ' · ' + addrDistance(p._distOwn), { className: 'tt' })
+      .on('click', () => focusAddress(indices[(indices.indexOf(a.selected) + 1) % indices.length], true)).addTo(addrLayer);
+  }
+  if (bounds.isValid()) map.fitBounds(bounds, { paddingTopLeft: [36, 94], paddingBottomRight: [70, 36], maxZoom: 16, animate: false });
+}
+function renderAddressTable() {
+  const a = addrReport;
+  const start = a.page * adPageSize;
+  const end = Math.min(start + adPageSize, a.rows.length);
+  adEl('ad-rows').innerHTML = a.rows.slice(start, end).map((p, j) =>
+    `<tr data-index="${start + j}" aria-selected="${a.selected === start + j}">
+      <td><button type="button">${esc(p.name || 'Без названия')}</button><small>${esc([addressCode(p), ...p._srcNames].filter(Boolean).join(' · '))}</small></td>
+      <td>${esc(p.addr || p.fil || '—')}</td>
+      <td>${esc(adRefName(p))}<small>${esc(p._nearRef._layerName)}${p._external ? ' · вне отбора' : ''}</small></td>
+      <td>${addrDistance(p._distOwn)}</td><td>${esc(p._reason)}${p._copies > 1 ? ' · записей ' + p._copies : ''}</td></tr>`).join('') ||
+    '<tr><td colspan="5">Нет адресов. Проверьте поиск и условия или откройте другую группу.</td></tr>';
+  adEl('ad-scroll').scrollTop = 0;
+  adEl('ad-prev').disabled = !start;
+  adEl('ad-next').disabled = end === a.rows.length;
+  adEl('ad-info').textContent = (end ? (start + 1) + '–' + end + ' из ' + a.rows.length : '0 адресов') +
+    '  ·  Фиолетовые точки — ориентиры. Нажмите на строку для проверки.';
+}
+function highlightAddress(i) {
+  adFocus.clearLayers();
+  const p = addrReport?.rows[i];
+  if (!p) return;
+  const style = { renderer: adRenderer, pane: 'address', interactive: false };
+  L.polyline([adPos(p), adPos(p._nearRef)], { ...style, color: '#173e59', weight: 2, dashArray: '5 5' }).addTo(adFocus);
+  L.circleMarker(adPos(p), { ...style, radius: 10, color: '#095c6a', weight: 2, fill: false }).addTo(adFocus);
+}
+function focusAddress(i, fromMap) {
+  const a = addrReport, p = a.rows[i];
+  if (!p) return;
+  a.selected = i;
+  const page = Math.floor(i / adPageSize);
+  if (page !== a.page) { a.page = page; renderAddressTable(); }
+  for (const row of adEl('ad-rows').rows) row.setAttribute('aria-selected', String(+row.dataset.index === i));
+  if (fromMap) adEl('ad-rows').querySelector('[aria-selected=true]').scrollIntoView({ block: 'nearest' });
+  else map.fitBounds([adPos(p), adPos(p._nearRef)], { paddingTopLeft: [40, 100], paddingBottomRight: [70, 40], maxZoom: 17 });
+  highlightAddress(i);
+  const info = [p.name, addressCode(p), p.addr, p.vol_total == null ? '' : fmtVol(addrSrcUnitLayer(), p.vol_total), p._reason].filter(Boolean);
+  a.popup = L.popup({ offset: [0, -10] }).setLatLng(adPos(p)).setContent(info.map(esc).join('<br>') + yandexLinkHtml(p.lat, p.lon)).openOn(map);
+}
 
-  // Draw ref point markers (blue)
-  usedRefs.forEach(ref => {
-    const refName = ref.name || ref.ch || ref.id || refLabel;
-    const m = L.circleMarker([ref.lat, ref.lon], {
-      radius: 6, fillColor: '#6C8EFF', color: '#fff', weight: 2,
-      fillOpacity: 1, pane: 'markerPane',
-    });
-    m.bindTooltip(
-      `<b style="color:#6C8EFF">${esc(ref._layerName || refLabel)}</b><br>${esc(refName)}`,
-      { className: 'tt', direction: 'top', offset: [0, -8] }
-    );
-    addrLayer.addLayer(m);
-  });
-
-  // Draw result markers (orange) — on top of lines
-  points.forEach((p, i) => {
-    const m = L.circleMarker([p.lat, p.lon], {
-      radius: 8, fillColor: '#FF8C00', color: '#fff', weight: 2,
-      fillOpacity: 0.92, pane: 'markerPane',
-    });
-    const nearName = p._nearRef ? (p._nearRef.name || p._nearRef.ch || '') : '';
-    // При нескольких слоях-ориентирах важнее, к какому именно ближе всего.
-    const nearLabel = multiRef && p._nearRef && p._nearRef._layerName ? p._nearRef._layerName : refLabel;
-    const lines = [`<b style="color:#FF8C00">#${i + 1} ${esc(p.name || '—')}</b>`];
-    if (p.addr) lines.push(esc(p.addr));
-    if (p.fil)  lines.push(esc(p.fil));
-    // При объединении слоёв важно видеть, откуда точка.
-    if (multiSrc && p._srcNames) lines.push(`Слой: <b>${esc(p._srcNames.join(', '))}</b>`);
-    lines.push(`До ${esc(nearLabel)}${nearName ? ' (' + esc(nearName) + ')' : ''}: <b>${fmtD(p._distOwn)}</b>`);
-    if (p.vol_total != null) lines.push(`${volUnitOf(srcLayer) ? 'Значение' : 'Объём'}: ${fmtVol(srcLayer, p.vol_total)}`);
-    m.bindPopup(lines.join('<br>') + yandexLinkHtml(p.lat, p.lon));
-    addrLayer.addLayer(m);
-  });
-
-  // Ориентиры для легенды — по слоям и отдельно «внутри отбора / за ним».
-  // Те, что внутри, уже есть на карте меткой своего слоя (его строка в
-  // легенде), поэтому отдельной строкой идут только те, что за городом, —
-  // ориентир берётся ближайший, и он может лежать за границей отбора.
-  const refLayers = new Map();
-  usedRefs.forEach(ref => {
-    const id = ref._layerId || '';
-    if (!refLayers.has(id)) refLayers.set(id, { id, name: ref._layerName || refLabel, inside: 0, outside: 0 });
-    refLayers.get(id)[recInSelection(ref) ? 'inside' : 'outside']++;
-  });
-  addrPreview = { count: points.length, refs: usedRefs.size, refLabel: refLabel, refLayers: [...refLayers.values()] };
-  updateLayerLegend();
-  syncAddrPreviewBtn();
-
-  const allPts = [...points.map(p => [p.lat, p.lon]),
-                  ...[...usedRefs.values()].map(r => [r.lat, r.lon])];
-  map.flyToBounds(L.latLngBounds(allPts).pad(.12), { duration: .7, maxZoom: 16 });
-  const nOut = addrPreview.refLayers.reduce((a, g) => a + g.outside, 0);
-  toast(`На карте: ${points.length} ${plural(points.length, 'точка', 'точки', 'точек')} · ${usedRefs.size} ${plural(usedRefs.size, 'ориентир', 'ориентира', 'ориентиров')}` +
-        (nOut ? `, из них ${nOut} ${outsideSelectionLabel()}` : ''), 'ok', 4000);
+function wireAddressReport() {
+  adEl('ad-close').onclick = clearAddrPreview;
+  adEl('ad-search').oninput = filterAddressRows;
+  adEl('ad-tabs').onclick = e => {
+    const button = e.target.closest('[data-kind]');
+    if (button) showAddressTab(button.dataset.kind);
+  };
+  adEl('ad-prev').onclick = () => { addrReport.page--; renderAddressTable(); };
+  adEl('ad-next').onclick = () => { addrReport.page++; renderAddressTable(); };
+  const rows = adEl('ad-rows');
+  rows.onclick = e => {
+    const tr = e.target.closest('tr[data-index]');
+    if (tr) focusAddress(+tr.dataset.index, false);
+  };
+  rows.onmouseover = e => {
+    const tr = e.target.closest('tr[data-index]');
+    if (tr && !tr.contains(e.relatedTarget)) highlightAddress(+tr.dataset.index);
+  };
+  rows.onmouseleave = () => highlightAddress(addrReport?.selected);
+  adEl('ad-merge').onchange = e => { addrMerge = e.target.checked; addrChanged(); };
+  adEl('ad-code').onchange = e => { addrCode = e.target.checked; addrChanged(); };
+  adEl('ad-outside').onchange = e => { addrOutside = e.target.checked; addrChanged(); };
+  for (const box of document.querySelectorAll('[data-distance]')) {
+    box.innerHTML = [50, 100, 250, 500, 1000].map(m =>
+      `<button type="button" data-meters="${m}">${m === 1000 ? '1 км' : m + ' м'}</button>`).join('');
+    box.onclick = e => {
+      if (!e.target.dataset.meters) return;
+      const m = +e.target.dataset.meters;
+      if (box.dataset.distance === 'rt-radius') rtRadius = m; else rtExclRadius = m;
+      syncDistCtl(box.dataset.distance, m);
+      addrChanged();
+    };
+  }
+  syncExclHint();
 }
 
 async function exportRetraffic() {
-  if (!window.XLSX) { ensureSheetLibs().then(exportRetraffic).catch(() => toast('Не удалось загрузить XLSX', 'err')); return; }
-  if (!(await ensureAddrLayers())) return;
-  const { points, excluded, srcName, hasVol, noRef } = runAddrFilter();
+  const report = addrReport;
+  if (!report || report.kind !== 'points' || !report.rows.length) return;
+  const points = report.rows;
+  const query = adEl('ad-search').value;
+  if (!window.XLSX) {
+    try { await ensureSheetLibs(); }
+    catch (_) { toast('Не удалось загрузить XLSX', 'err'); return; }
+  }
+  if (report !== addrReport || report.rows !== points || report.area !== selectionKey() + cityScope) { toast('Отбор изменился. Повторите выгрузку.', 'warn'); return; }
+  const { excluded, srcName, hasVol } = report;
   const refName = addrRefName();
   const srcLayerForExport = addrSrcUnitLayer();   // единица значения колонки
-
-  if (noRef) {
-    toast(`Нет точек-ориентиров («${refName}») — загрузите их во вкладке «Точки»`, 'err', 5000);
-    return;
-  }
-  if (!points.length) {
-    toast('Нет точек по текущим фильтрам', 'err');
-    return;
-  }
-
-  points.sort((a, b) => (b.vol_total || 0) - (a.vol_total || 0));
 
   const distCol = `До ${refName}, м`;
   const volCol = volUnitOf(srcLayerForExport) ? 'Значение, %' : 'Объём';
@@ -6456,7 +6531,7 @@ async function exportRetraffic() {
       i + 1, p.name || '', p.fil || '', p.addr || '',
       +p.lat.toFixed(6), +p.lon.toFixed(6),
       p.vol_total != null ? exportNum(p.vol_total) : '',
-      isFinite(p._distOwn) ? p._distOwn : '',
+      p._distOwn,
       refNameOf(p),
     ].concat(refHasCode ? [refCodeOf(p)] : [])
      .concat(multiRef ? [(p._nearRef && p._nearRef._layerName) || ''] : [])
@@ -6464,35 +6539,36 @@ async function exportRetraffic() {
      .concat(multiSrc ? [(p._srcNames || []).join(', ')] : []));
   });
 
+  if (!hasVol) rows.forEach(row => row.splice(6, 1));
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws['!cols'] = [{ wch: 4 }, { wch: 38 }, { wch: 12 }, { wch: 36 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 18 }, { wch: 30 }]
     .concat(refHasCode ? [{ wch: 16 }] : [])
     .concat(multiRef ? [{ wch: 22 }] : [])
     .concat([{ wch: 10 }])
     .concat(multiSrc ? [{ wch: 26 }] : []);
+  if (!hasVol) ws['!cols'].splice(6, 1);
   if (volUnitOf(srcLayerForExport)) markPercentColumn(ws, 6, points.length, points.map(p => p.vol_total));
 
-  const exclNames = rtExclKeys.map(k => {
-    if (DS[k]) return DS[k].name;
-    const cpt = customPtLayers.find(l => '__cpt__' + l.id === k);
-    return cpt ? cpt.name : null;
-  }).filter(Boolean);
+  const exclNames = rtExclKeys.map(rtExclLayerName);
 
-  // Параметры объёма и исключений применяются к тепловым слоям (hasVol) —
-  // раньше этот блок был привязан к удалённому режиму «отгрузки» и в файл не
-  // попадал, из-за чего в выгрузке не было видно, какие фильтры отработали.
   const infoData = [
-    ['Параметры фильтра'],
-    ['Исходный слой', srcName],
-    ['Расстояние до ' + refName, opLabel(rtRadiusOp) + ' ' + fmtD(rtRadius)],
-    ...(hasVol ? [
-      ['Исключаемые слои', exclNames.length ? exclNames.join(', ') : 'не выбраны'],
-      ['Расстояние до исключ. слоя', opLabel(rtExclOp) + ' ' + fmtD(rtExclRadius)],
-      ['Исключено точек', excluded],
-    ] : []),
-    ['Город', selectedCityLabel()],
+    ['Параметры отбора'],
+    ['Исходные слои', addrSrcLayers().map(l => l.name).join(', ') || srcName],
+    ['Территория', adArea()],
+    ['Города', selectedCities.join(', ') || 'Все города'],
+    ['Ориентиры', addrRefLayers().map(l => l.name).join(', ')],
+    ['Расстояние по прямой', opLabel(rtRadiusOp) + ' ' + addrDistance(rtRadius)],
+    ['Ориентиры за пределами отбора', addrOutside ? 'Да' : 'Нет'],
+    ['Объединять по коду и координатам', addrMerge ? 'Да, берём максимальный объём' : 'Нет'],
+    ['Объединено повторов', report.merged],
+    ['Слои исключений на всей карте', exclNames.join(', ') || 'Нет'],
+    ['Расстояние до ближайшего исключения', exclNames.length ? opLabel(rtExclOp) + ' ' + addrDistance(rtExclRadius) : '—'],
+    ['Исключать по коду', addrCode && exclNames.length ? 'Да' : 'Нет'],
+    ['Не прошли по расстоянию', report.outside.length],
+    ['Исключено', excluded],
+    ['Подходят', report.points.length],
+    ['Поиск по результатам', query || '—'],
     ['Дата выгрузки', new Date().toLocaleDateString('ru')],
-    [],
     ['Итого точек в файле', points.length],
   ];
   const wsInfo = XLSX.utils.aoa_to_sheet(infoData);
@@ -7261,14 +7337,15 @@ function wireEvents() {
   map.on('zoomend', refreshHeatMax);
 
   // Export recs
+  wireAddressReport();
   $('btn-retraffic-export').addEventListener('click', exportRetraffic);
   $('btn-addr-preview').addEventListener('click', previewAddrOnMap);
 
 
-  wireDistCtl('rt-radius', m => { rtRadius = m; saveState(); }, () => rtRadius);
-  $('op-rt-radius').addEventListener('change', e => { rtRadiusOp = e.target.value; saveState(); });
-  wireDistCtl('rt-excl', m => { rtExclRadius = m; syncExclHint(); saveState(); }, () => rtExclRadius);
-  $('op-rt-excl').addEventListener('change', e => { rtExclOp = e.target.value; syncExclHint(); saveState(); });
+  wireDistCtl('rt-radius', m => { rtRadius = m; addrChanged(); }, () => rtRadius);
+  $('op-rt-radius').addEventListener('change', e => { rtRadiusOp = e.target.value; addrChanged(); });
+  wireDistCtl('rt-excl', m => { rtExclRadius = m; addrChanged(); }, () => rtExclRadius);
+  $('op-rt-excl').addEventListener('change', e => { rtExclOp = e.target.value; addrChanged(); });
 
   // Mobile burger + backdrop
   const sideEl = $('side'), backdrop = $('side-backdrop');
@@ -7313,6 +7390,8 @@ function wireEvents() {
       const panel = document.getElementById(tab.dataset.tab);
       if (panel) panel.classList.add('active');
       // Районы города приезжают с `/data` позже первой отрисовки — собираем при открытии.
+      if (tab.dataset.tab !== 'tab-analysis') clearAddrPreview();
+      else syncExclHint();
       if (tab.dataset.tab === 'tab-bounds') buildBoundsUI();
       // On mobile: don't auto-close — let user see the panel they just opened
     });
@@ -7799,6 +7878,7 @@ function applyViewerDefaults() {
   showPointsAll = true;
   _soloKey = null; _preSolo = null; _cptSoloId = null; _cptPrevVisible = null;
   addrSrcKeys = []; addrRefKeys = []; rtExclKeys = [];
+  addrMerge = addrOutside = addrCode = false;
   rtRadius = 1000; rtRadiusOp = 'lte'; rtExclRadius = 150; rtExclOp = 'lt';
   districtsOn = COUNTRY === 'uz' || COUNTRY === 'mn';
   distOpacity = .04;
