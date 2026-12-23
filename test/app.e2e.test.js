@@ -795,6 +795,10 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       await page.click('.atlas-switch button:nth-child(3)');
       assert.equal(await page.locator('.uz-radii circle:visible').count(), 3);
       assert.equal(await page.innerText('#atlas-title'), 'Зоны покрытия');
+      await page.click('.login-help summary');
+      assert.ok(await page.isVisible('.login-help p'));
+      await page.click('.login-help summary');
+      assert.equal(await page.isVisible('.login-help p'), false);
       await page.fill('#auth-user', 'expansion.test');
       await page.fill('#auth-pass', 'example');
       await page.click('#auth-reveal');

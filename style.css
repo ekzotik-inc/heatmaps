@@ -2777,7 +2777,7 @@ small, .vt-txt small { font-size: 11px; }
 #ex-show-trip:hover{background:var(--ink)}
 
 /* Вход и выбор карты */
-#login-atlas,.login-input>svg{display:none}
+#login-atlas,.login-input>svg,.entry-compass,.login-help summary svg{display:none}
 .login-input{position:relative}
 .login-input svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #auth-reveal{display:grid;place-items:center;position:absolute;top:50%;transform:translateY(-50%);right:6px;width:38px;height:38px;background:transparent;border:0;border-radius:10px;color:var(--mut);cursor:pointer}
@@ -2797,17 +2797,16 @@ small, .vt-txt small { font-size: 11px; }
 .login-help p{color:var(--mut);font-size:13px;line-height:1.6;text-align:left;background:var(--card2);padding:14px 16px;border-radius:14px;margin:12px 0 0}
 #auth-err{color:var(--ink);line-height:1.5}
 @media(min-width:781px){
-  #auth-screen:not(.hidden){display:grid;grid-template-columns:minmax(0,1.27fr) minmax(425px,1fr);padding:0;background:var(--card);overflow:auto;align-items:stretch}
-  #auth-screen::before{display:none}
-  #login-atlas:not([hidden]){display:flex;position:sticky;top:0;height:100dvh;isolation:isolate;flex-direction:column;justify-content:space-between;overflow:hidden;background:var(--ink);color:var(--card);padding:clamp(30px,5vh,64px) clamp(28px,4vw,80px)}
-  .atlas-brand{display:flex;align-items:center;gap:14px;letter-spacing:-.04em;font-size:clamp(20px,1.5vw,27px);font-weight:660}
-  #login-atlas:not([hidden]){
-    background:radial-gradient(ellipse at 48% 42%,#123a50,transparent 68%),#0c1c30;
+  #auth-screen:not(.hidden){display:grid;grid-template-columns:minmax(0,1.27fr) minmax(425px,1fr);padding:0;overflow:auto;align-items:stretch;
+    background:radial-gradient(ellipse 43% 62% at 27% 42%,#123a50,transparent),
+      radial-gradient(ellipse 32% 54% at 80% 48%,#134254,transparent),#0c1c30;
   }
-  #login-atlas::before{
-    content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
-    background:radial-gradient(circle,#8edee728 1px,transparent 1.3px) 50% 50% / 22px 22px;
-    mask-image:linear-gradient(transparent,#000 25%,#000 60%,transparent 86%);
+
+  #login-atlas:not([hidden]){display:flex;position:sticky;top:0;height:100dvh;isolation:isolate;flex-direction:column;justify-content:space-between;overflow:hidden;color:var(--card);padding:clamp(30px,5vh,64px) clamp(28px,4vw,80px)}
+  .atlas-brand{display:flex;align-items:center;gap:14px;letter-spacing:-.04em;font-size:clamp(20px,1.5vw,27px);font-weight:660}
+  #auth-screen::before{
+    background:radial-gradient(circle,#8edee724 1px,transparent 1.3px) 50% 50% / 22px 22px;
+    mask-image:linear-gradient(transparent,#000 25%,#000 60%,transparent 88%);
   }
   .atlas-scene{flex:1;min-height:210px;position:relative;margin:0 -2vw}
   .atlas-scene svg{will-change:transform;position:absolute;width:100%;height:100%;inset:0}
@@ -2826,30 +2825,72 @@ small, .vt-txt small { font-size: 11px; }
   .atlas-caption h2{font-size:clamp(30px,3.15vw,62px);letter-spacing:-.055em;line-height:1.08;margin:clamp(18px,3vh,34px) 0 12px;font-weight:630}
   .atlas-caption p{font-size:clamp(14px,1.1vw,19px);line-height:1.5;letter-spacing:-.015em;color:var(--acc-l);margin:0;min-height:1.5em;max-width:36em}
   .atlas-caption small{display:block;font-size:12px;color:var(--line2);opacity:.8;margin-top:clamp(14px,3vh,40px)}
-  #auth-screen .auth-card{align-self:center;justify-self:center;width:78%;max-width:420px;box-shadow:none;border:none;padding:52px 0;border-radius:0}
-  #auth-screen .auth-logo{display:none}
-  #auth-screen .auth-title{font-size:clamp(33px,2.55vw,44px);font-weight:660;letter-spacing:-.055em;line-height:1.18;margin-bottom:13px}
-  #auth-screen .auth-sub{font-size:16px;letter-spacing:-.02em;margin-bottom:36px;line-height:1.55}
-  #auth-screen .auth-field{margin-bottom:22px}
-  #auth-screen label{display:block;font-size:14px;color:var(--ink);margin-bottom:9px}
-  #auth-screen .login-input>svg{display:block;position:absolute;top:50%;left:17px;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+  #auth-screen .auth-card{
+    --ink:#f4fafc; --mut:#b5cbd9; --dim:#9bb6c8; --acc-d:#6eebde;
+    --card:#102a40; --card2:#17354c; --line2:#46647a; --acc-l:#20465a;
+    --focus-ring:0 0 0 4px rgb(91 223 211 / .12);
+    color-scheme:dark; color:var(--ink); align-self:center; justify-self:center;
+    width:88%; max-width:484px; border-radius:28px; margin:24px 0;
+    padding:clamp(28px,3.1vw,46px);
+    background:linear-gradient(145deg,rgba(32,65,86,.92),rgba(15,37,57,.97) 72%);
+    border:1px solid #b1e8f22e; box-shadow:inset 0 1px #ffffff0a,0 24px 68px #020d1d52;
+  }
+  #auth-screen .auth-logo,#auth-screen .auth-footer{display:none}
+  .entry-compass{display:block;color:var(--acc-d);margin-bottom:22px}
+  .entry-compass g{transform-origin:28px 28px;transform:rotate(25deg);transition:transform .45s cubic-bezier(.2,.9,.3,1.2)}
+  #auth-step-login:has(#auth-pass:focus) .entry-compass g{transform:rotate(63deg)}
+  #auth-step-login:has(#auth-submit:is(:hover,:focus-visible,:disabled)) .entry-compass g{transform:rotate(90deg)}
+  #auth-screen .auth-title{font-size:clamp(30px,2.4vw,38px);font-weight:640;line-height:1.16;margin-bottom:10px}
+  #auth-screen .auth-sub{font-size:15px;margin-bottom:30px;line-height:1.5;text-wrap:balance}
+  #auth-screen .auth-field{margin-bottom:21px}
+  #auth-screen label{font-size:14px;color:var(--ink);margin-bottom:9px;font-weight:540}
+  #auth-screen .login-input>svg{display:block;position:absolute;top:50%;left:17px;transform:translateY(-50%);color:var(--dim);pointer-events:none;transition:color .16s}
   #auth-screen .login-input:focus-within>svg{color:var(--acc-d)}
-  #auth-screen input{font-size:15px;border-radius:14px;height:54px;padding-left:50px;background:var(--card);border-color:color-mix(in srgb,var(--mut) 28%,var(--card))}
-  #auth-screen input:focus{border-color:var(--acc-d);box-shadow:0 0 0 4px var(--acc-l)}
-  #auth-screen input.err{border-color:var(--danger)}
-  #auth-submit{height:54px;background:var(--acc-d);border-radius:14px;font-size:16px;font-weight:620;letter-spacing:0;box-shadow:none}
-  #auth-submit:hover{background:var(--ink);transform:none}
-  #auth-screen .auth-footer{margin-top:clamp(38px,7vh,78px);font-size:12px;border-top:1px solid var(--line2);padding-top:22px}
-  #auth-screen .auth-card-mode{max-width:500px}
+  #auth-screen input{
+    font-size:16px;border-radius:14px;height:54px;padding-left:50px;caret-color:var(--acc-d);
+    background:#0d2337;color:var(--ink);border:1px solid var(--line2);
+    transition:border-color .16s,box-shadow .16s;
+  }
+  #auth-screen input:hover{border-color:#7499ac}
+  #auth-screen input:focus{border-color:var(--acc-d);box-shadow:var(--focus-ring);outline:none}
+  #auth-screen input.err{border-color:#ff9996;box-shadow:0 0 0 4px #ff999619;animation:none}
+  /* В том числе при автозаполнении менеджером паролей. */
+  #auth-screen input:is(:autofill,:-webkit-autofill){
+    -webkit-text-fill-color:var(--ink);box-shadow:inset 0 0 0 100px #0d2337;
+  }
+  #auth-screen input:is(:autofill,:-webkit-autofill):focus{
+    box-shadow:inset 0 0 0 100px #0d2337,var(--focus-ring);
+  }
+  #auth-screen :is(button,summary):focus-visible{outline:2px solid var(--acc-d);outline-offset:3px}
+  #auth-reveal{color:var(--mut)}
+  #auth-caps{color:#ffd59a}
+  #auth-err{color:#ffd4d0;border-color:#ff99964a}
+  #auth-submit{
+    height:54px;border-radius:14px;font-size:16px;font-weight:650;letter-spacing:0;
+    color:#092e39;background:linear-gradient(105deg,#6debd9,#4dd6d7);box-shadow:0 6px 22px #20bfa519;
+    transition:box-shadow .2s,filter .2s,scale .16s;
+  }
+  #auth-submit:enabled:hover{filter:brightness(1.08);transform:none;box-shadow:0 6px 26px #20bfa538}
+  #auth-submit:disabled{opacity:.78}
+  #auth-submit:disabled:after{border-color:currentColor;border-top-color:transparent}
+  .login-help summary{display:inline-flex;gap:6px;align-items:center;padding:5px}
+  .login-help summary svg{display:block;transition:transform .18s}
+  .login-help[open] summary svg{transform:rotate(180deg)}
+  #auth-screen .auth-card-mode{max-width:536px}
 }
 @media(prefers-reduced-motion:reduce){
   #auth-submit:disabled:after{animation:none}
+  #auth-screen .entry-compass g{transform:rotate(25deg)!important}
 }
 @media(min-width:781px) and (max-height:800px){
-  #auth-screen .auth-card{padding:24px 0}
-  #auth-screen .auth-footer{margin-top:26px;padding-top:16px}
-  #auth-screen .auth-sub{margin-bottom:26px}
+  #auth-screen .auth-card{padding-block:28px}
+  .entry-compass{width:44px;height:44px;margin-bottom:16px}
+  #auth-screen .auth-sub{margin-bottom:23px}
   #auth-screen .auth-field{margin-bottom:17px}
+  .login-help{margin-top:14px}
+}
+@media(min-width:781px) and (prefers-reduced-transparency:reduce){
+  #auth-screen .auth-card{background:var(--card)}
 }
 .ex-demographics{margin-top:12px;background:var(--acc-l);border-radius:14px;color:var(--ink)}
 .ex-demographics summary{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 14px;cursor:pointer;font-size:12px}
@@ -2890,7 +2931,7 @@ small, .vt-txt small { font-size: 11px; }
   #ex-scenario .ex-row button { flex:1; }
   .atlas-caption h2,#auth-screen .auth-title { letter-spacing:-.04em; }
   #auth-screen .auth-sub,.atlas-caption p { letter-spacing:0; }
-  #auth-screen .mode-cards { gap:6px; padding:5px; }
+  #auth-screen .mode-cards { gap:8px; padding:5px; }
   #auth-screen .map-card { align-items:center; background:var(--card); padding:14px; border:1px solid var(--line2); }
   #auth-screen .mode-icon { display:grid; place-items:center; width:44px; height:44px; background:var(--acc-l); border-radius:13px; margin:0; }
   #auth-screen .mode-name { font-weight:640; font-size:16px; margin-bottom:3px; }

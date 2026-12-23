@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.1/maplibre-gl.css"/>
-  <link rel="stylesheet" href="style.css?v=20261223a"/>
+  <link rel="stylesheet" href="style.css?v=20261223b"/>
 </head>
 <body>
 
@@ -61,8 +61,17 @@
       <div class="mk"></div>
       <div class="auth-logo-text"><h2>Тепловая карта</h2></div>
     </div>
+    <svg class="entry-compass" viewBox="0 0 56 56" width="54" height="54" fill="none" aria-hidden="true">
+      <circle cx="28" cy="28" r="26" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".45"/>
+      <path d="M28 5v4m0 38v4M5 28h4m38 0h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <g>
+        <path d="M28 9 35 28H21Z" fill="currentColor"/>
+        <path d="M28 47 35 28H21Z" fill="white" fill-opacity=".9"/>
+        <circle cx="28" cy="28" r="3.2" fill="#102a3e"/>
+      </g>
+    </svg>
     <h1 class="auth-title">Вход в систему</h1>
-    <p class="auth-sub">Войдите, чтобы открыть свои карты и аналитику.</p>
+    <p class="auth-sub">Введите логин и пароль для доступа к картам.</p>
     <form id="auth-form" autocomplete="on">
       <div class="auth-field">
         <label for="auth-user">Логин</label>
@@ -86,7 +95,7 @@
       <div class="auth-err" id="auth-err" role="alert"></div>
     </form>
     <details class="login-help">
-      <summary>Не получается войти?</summary>
+      <summary>Не получается войти?<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <p>Проверьте раскладку клавиатуры и Caps Lock. Если вы забыли пароль или ещё не получили доступ, обратитесь к администратору карты.</p>
     </details>
     <div class="auth-footer">Аналитика торговых точек</div>
@@ -656,7 +665,7 @@
 (function bootApp() {
   var msg = document.getElementById('boot-msg');
   var s = document.createElement('script');
-  s.src = 'app.js?v=20261223a'; // bump to bust cache when app.js changes
+  s.src = 'app.js?v=20261223b'; // bump to bust cache when app.js changes
   s.onload = function () {
     var b = document.getElementById('boot-overlay');
     if (b) b.remove();
