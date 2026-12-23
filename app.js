@@ -5431,12 +5431,15 @@ function pointLayerSnapshot(l) {
   return { id: l.id, name: l.name, color: l.color, color2: l.color2 || '', icon: l.icon || '', fields: l.fields || [], manual: !!l.manual, visible: l.visible, shape: l.shape, size: l.size, opacity: l.opacity, radiusOn: l.radiusOn, radiusM: l.radiusM, radiusColor: l.radiusColor, radiusOpacity: l.radiusOpacity, labels: !!l.labels, density: !!l.density, ramp: l.ramp || '', recs: l.recs };
 }
 
+// После восстановления старая вкладка не должна перезаписать возвращённые слои.
+let activeRestoreId = '';
 function buildStateSnapshot() {
   const layers = {};
   const mapKeys = heatKeys.filter(k => DS[k] && !DS[k].own && !DS[k].shared);
   mapKeys.forEach(k => { layers[k] = heatLayerSnapshot(k, DS[k]); });
   return {
     _v: 1, _app: 'hm-br', _savedAt: new Date().toISOString(), _date: new Date().toISOString().slice(0, 10),
+    ...(activeRestoreId ? { _restoreId: activeRestoreId } : {}),
     _lazy: heatKeys.some(k => DS[k] && DS[k]._recordsLoaded === false),
     heatKeys: mapKeys, layers, incCol: { ...incCol },
     selectedCities: selectedCities.slice(),
@@ -5589,6 +5592,7 @@ function applyViewState(st) {
 }
 
 function applySnapshot(st) {
+  activeRestoreId = st._restoreId || '';
   // ВАЖНО: наши точки восстанавливаются ПЕРВЫМИ. От них считается nd в
   // тепловых слоях ниже — при обратном порядке покрытие посчиталось бы по
   // ещё не заменённому набору точек.
@@ -6923,6 +6927,11 @@ async function pushToServer(snapshot, isRetry = false) {
       setSyncBadge('err', res.status === 413 ? 'Данные слишком большие' : 'Ошибка сохранения');
       console.warn('Server sync error:', res.status);
       if (res.status === 413) toast('Данные слишком большие для сервера', 'err');
+      if (res.status === 409) {
+        setSyncBadge('err', 'Карта восстановлена · обновите');
+        toast('На сервере восстановили карту. Последние изменения в этой вкладке не сохранены. Обновите карту.', 'warn', 9000);
+        checkForUpdates();
+      }
     } else {
       const saved = await res.json().catch(() => null);
       if (saved && saved.savedAt) {
@@ -7764,7 +7773,8 @@ async function startApp() {
   const localHasLayers = hasLayers(legacyLocal || cachedState);
   const serverHasLayers = hasLayers(serverState);
   let chosen;
-  if (serverHasLayers && !localHasLayers) chosen = serverState;
+  if (serverState && serverState._restoreId && serverState._restoreId !== initial?._restoreId) chosen = serverState;
+  else if (serverHasLayers && !localHasLayers) chosen = serverState;
   else if (localHasLayers && !serverHasLayers) chosen = legacyLocal || cachedState;
   else chosen = (localTs > serverTs && legacyLocal) ? legacyLocal : (serverState || cachedState || legacyLocal);
 

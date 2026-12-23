@@ -538,10 +538,19 @@ async function renderMaps() {
         <small>${MAP_COUNTRY_NAMES[m.country]}${m.desc ? ' · ' + esc(m.desc) : ''} · ${st.bytes ? fmtBytes(st.bytes) + (st.updatedAt ? ', изменена ' + fmtDate(st.updatedAt) : '') : 'пустая'}${st.photos ? ' · фото: ' + fmtN(st.photos) : ''}</small>
         <span class="a-chips">${who.length ? who.map(u => `<span class="a-chip acc">${esc(u.username)}</span>`).join('') : '<span class="a-chip off">видят только админы</span>'}</span></span>
       <span class="a-row-acts">
+        ${recoveryButton(m.id)}
         <a class="a-btn ghost sm" href="index.html?map=${encodeURIComponent(m.id)}" target="_blank" rel="noopener">${uiIcon('external', 14)} Открыть</a>
         <button type="button" class="a-btn ghost sm" data-medit="${esc(m.id)}">${uiIcon('pencil', 14)} Настроить</button>
       </span></div>`;
   }).join('') || '<div class="a-empty">Карт пока нет</div>';
+  wireRecovery($('m-list'));
+  const query = new URLSearchParams(location.search);
+  if (query.has('recover')) {
+    const target = D.maps.find(m => m.name === query.get('recover'));
+    history.replaceState(null, '', location.pathname + '#maps');
+    if (target) openRecovery(target.id, null, query.get('at'));
+    else toast('Выберите карту и нажмите «Вернуть слои»', 'info');
+  }
   $('m-list').querySelectorAll('[data-medit]').forEach(b => b.addEventListener('click', () => openMap(b.dataset.medit)));
 }
 // Кто видит карту = у каких учёток она отмечена: меняем списки карт учёток.
@@ -664,13 +673,181 @@ async function exportMap(m) {
   try {
     const st = await api('/state?map=' + encodeURIComponent(m.id), 120000);
     if (st.empty) { toast('Карта пустая — сохранять нечего', 'info'); return; }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(st, null, 2)], { type: 'application/json' }));
-    a.download = `карта_${m.name.replace(/[^\wа-яё -]/gi, '')}_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadMapFile(m, st);
   } catch (e) { toast('Не удалось скачать: ' + e.message, 'err', 5000); }
 }
+function downloadMapFile(m, st, suffix = '') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(st, null, 2)], { type: 'application/json' }));
+  a.download = `карта_${m.name.replace(/[^\wа-яё -]/gi, '')}_${new Date().toISOString().slice(0, 10)}${suffix}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// Частичное восстановление. В ссылках есть только название карты и время.
+// Даже с прямой ссылкой запись выполняется лишь после подтверждения админом.
+function recoveryButton(key, version = '') {
+  if (!key || key === 'shared_layers') return '';
+  return `<button type="button" class="a-btn ghost sm" data-recover="${esc(key)}" data-version="${esc(version)}">${uiIcon('layers', 14)} Вернуть слои</button>`;
+}
+function wireRecovery(box) {
+  box.querySelectorAll('[data-recover]').forEach(btn => {
+    btn.onclick = () => openRecovery(btn.dataset.recover, Number(btn.dataset.version));
+  });
+}
+// Read the same user's two browser caches without opening the map, which
+// would replace the cached manifest with the current server copy.
+async function localBoundaryCopies(key) {
+  const user = encodeURIComponent(ME.username), copies = [];
+  const add = st => {
+    if (st?._app === 'hm-br' && st.boundLayers?.some(l => l.zones?.length) &&
+        !copies.some(c => c._savedAt === st._savedAt)) copies.push(st);
+  };
+  try { add(JSON.parse(localStorage.getItem('hm_state_' + user + '_' + key))); } catch (_) {}
+  try {
+    const cached = await new Promise(resolve => {
+      const request = indexedDB.open('hm-read-cache-v2');
+      request.onupgradeneeded = () => request.transaction.abort();
+      request.onblocked = request.onerror = () => resolve(null);
+      request.onsuccess = () => {
+        const db = request.result;
+        try {
+          const read = db.transaction('entries', 'readonly').objectStore('entries').get('state-meta:' + user + ':' + encodeURIComponent(key));
+          read.onsuccess = () => resolve(read.result?.meta);
+          read.onerror = () => resolve(null);
+        } catch (_) { resolve(null); }
+        finally { db.close(); }
+      };
+    });
+    add(cached);
+  } catch (_) {}
+  return copies;
+}
+function openRecovery(key, versionId, time) {
+  const m = D.maps.find(x => x.id === key);
+  if (!m) { toast('Карта не найдена', 'warn'); return; }
+  const map = encodeURIComponent(key);
+  const endpoint = '/admin/versions/layers?map=' + map;
+  openDrawer({
+    title: 'Вернуть слои · ' + m.name, sub: 'Без отката всей карты',
+    render: async body => {
+      body.innerHTML = `<section class="a-block" id="rc-source">
+        <h3>Копия карты</h3>
+        <select class="mf-input" id="rc-select" aria-label="Состояние до изменения"><option>Загружаем историю…</option></select>
+        <p id="rc-detail"></p>
+        <div class="a-acts"><button type="button" class="a-btn ghost sm" id="rc-download">Скачать копию</button>
+          <button type="button" class="a-btn ghost sm" id="rc-file">Границы из JSON</button></div>
+      </section><div id="rc-preview" aria-live="polite"></div>`;
+      const select = $('rc-select'), detail = $('rc-detail'), preview = $('rc-preview');
+      const download = $('rc-download'), file = $('rc-file');
+      let seq = 0, versions = [];
+      select.disabled = download.disabled = file.disabled = true;
+      const previewSource = async (source, label) => {
+        const step = ++seq;
+        detail.textContent = label;
+        download.disabled = !source.id;
+        preview.innerHTML = skeleton(1);
+        try {
+          const plan = await post(endpoint, { ...source, preview: true }, 120000);
+          if (!preview.isConnected || seq !== step) return;
+          const group = (bounds, title) => {
+            const items = plan.items.filter(item => (item.type === 'bounds') === bounds);
+            if (!items.length) return '';
+            return `<div class="a-block"><h3>${title}</h3>${items.map(item => `
+              <label class="a-check rc-item"><input type="checkbox" value="${esc(item.key)}"${bounds ? ' checked' : ''}/>
+              <span><b>${esc(item.name)}</b><small>${bounds ? esc(item.zones.join(' · ')) + (item.hidden ? ' · слой выключен' : '')
+                : (item.type === 'heat' ? 'Тепловой слой' : 'Слой точек') + ' · ' + pts(item.count)}</small></span></label>`).join('')}</div>`;
+          };
+          preview.innerHTML = `<div class="a-block">
+              <h3>Зоны в копии · ${fmtN(plan.zones)}<span class="a-chip">Сейчас · ${fmtN(plan.currentZones)}</span></h3>
+              <p>${plan.items.length ? 'Ниже только отсутствующие слои и зоны. Существующие точки, контуры и настройки останутся на месте.'
+                : 'В этой копии нет недостающих слоёв или зон. Проверьте другую копию, видимость слоёв или резервный файл.'}</p>
+            </div>` + group(true, 'Недостающие границы') + group(false, 'Другие удалённые слои');
+          if (!plan.items.length) return;
+          const controls = document.createElement('div');
+          controls.className = 'rc-controls';
+          controls.innerHTML = '<button type="button" class="a-btn wide">Вернуть выбранное</button>';
+          preview.appendChild(controls);
+          const apply = controls.querySelector('button');
+          const selected = () => [...preview.querySelectorAll('input:checked')].map(cb => cb.value);
+          const sync = () => {
+            apply.disabled = !selected().length;
+            apply.textContent = 'Вернуть выбранное · ' + selected().length;
+          };
+          preview.onchange = sync;
+          sync();
+          apply.onclick = async () => {
+            const keys = selected();
+            const names = plan.items.filter(i => keys.includes(i.key)).map(i => esc(i.name));
+            if (!keys.length || !await ask({ title: 'Вернуть выбранное на карту «' + m.name + '»?', ok: 'Восстановить',
+              text: `<p>${names.join(', ')}</p><p>Изменение увидят все пользователи карты. Перед записью сохраним текущую карту в истории.</p>` })) return;
+            if (!preview.isConnected || seq !== step) return;
+            select.disabled = file.disabled = apply.disabled = true;
+            preview.querySelectorAll('input').forEach(cb => { cb.disabled = true; });
+            try {
+              const result = await post(endpoint, { ...source, base: plan.base, selected: keys }, 180000);
+              if (!preview.isConnected) return;
+              body.innerHTML = `<div class="a-block"><h3>Слои восстановлены</h3><p>${names.join(', ')}</p>
+                <p>Всего зон на карте · ${fmtN(result.summary.zones)}. Обновите ранее открытые вкладки карты. Проверить видимость зон можно в разделе «Границы».</p>
+                <a class="a-btn" href="index.html?map=${map}" target="_blank" rel="noopener">Открыть карту</a></div>`;
+            } catch (e) {
+              if (!preview.isConnected) return;
+              select.disabled = !select.options.length;
+              file.disabled = false;
+              preview.innerHTML = `<p class="a-hint">${esc(e.message)}</p><button type="button" class="a-btn ghost">Проверить заново</button>`;
+              preview.querySelector('button').onclick = () => previewSource(source, label);
+            }
+          };
+        } catch (e) {
+          if (seq === step) preview.innerHTML = `<p class="a-hint">${esc(e.message)}</p>`;
+        }
+      };
+      const copies = await localBoundaryCopies(key);
+      try { versions = (await api('/admin/versions?key=' + map)).versions; }
+      catch (e) { toast(e.message, 'err'); }
+      if (!preview.isConnected) return;
+      const found = versions.find(v => v.id === versionId);
+      const matching = time && versions.find(v => v.reason === 'delete' && new Date(v.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) === time);
+      const best = found || matching || versions.find(v => v.reason === 'delete' && v.summary?.zones)
+        || versions.find(v => v.summary?.zones) || versions[0];
+      const notice = (versionId && !found) || (time && !matching)
+        ? 'Точная запись не найдена. Проверьте дату и состав другой копии перед восстановлением.' : '';
+      if (notice) select.insertAdjacentHTML('beforebegin', `<p class="a-hint">${notice}</p>`);
+      select.innerHTML = versions.map(v => `<option value="${v.id}">До ${esc(fmtDate(v.at))} · ${v.reason === 'delete' ? 'удаление · ' : ''}зон ${fmtN(v.summary?.zones)}</option>`).join('');
+      copies.forEach((copy, i) => select.add(new Option('Границы из этого браузера · ' + fmtDate(copy._savedAt), 'local' + i)));
+      if (best) select.value = String(best.id);
+      else if (copies.length) select.add(new Option('Выберите копию из браузера', '', true, true), 0);
+      file.disabled = false;
+      select.disabled = !select.options.length;
+      const show = () => {
+        if (select.value.startsWith('local')) {
+          const local = copies[Number(select.value.slice(5))];
+          return previewSource({ bounds: local.boundLayers }, 'Локальная копия этой учётки');
+        }
+        const v = versions.find(v => v.id === +select.value);
+        if (v) return previewSource({ id: v.id }, v.summary?.change || verSummary(v));
+        detail.textContent = 'Серверных копий не найдено. Выберите копию из браузера, если она доступна, или файл карты.';
+      };
+      select.onchange = show;
+      download.onclick = async () => {
+        const id = Number(select.value);
+        try {
+          const st = await api('/admin/versions/snapshot?map=' + map + '&id=' + id, 120000);
+          downloadMapFile(m, st, '_v' + id);
+        } catch (e) { toast(e.message, 'err'); }
+      };
+      file.onclick = () => pickFile('.json,application/json', async f => {
+        try {
+          const st = JSON.parse(await f.text());
+          if (st?._app !== 'hm-br' || !st.boundLayers?.length) throw new Error('В файле карты нет границ');
+          select.selectedIndex = -1;
+          previewSource({ bounds: st.boundLayers }, 'Только границы из файла «' + f.name + '»');
+        } catch (e) { toast(e.message, 'err'); }
+      });
+      show();
+    },
+  });
+}
+
 function importMap(m, f) {
   const rd = new FileReader();
   rd.onload = async () => {
@@ -679,7 +856,11 @@ function importMap(m, f) {
     if (!st || st._app !== 'hm-br') { toast('Это не файл карты', 'err'); return; }
     if (!await ask({ title: `Заменить карту «${m.name}»?`, ok: 'Заменить', danger: true, text: `<p>Текущие слои и точки карты заменятся содержимым файла <b>${esc(f.name)}</b>.</p>` })) return;
     delete st._lazy;
-    await act(() => post('/state?map=' + encodeURIComponent(m.id), st, 180000), 'Карта загружена из файла');
+    await act(async () => {
+      const live = await api('/state/meta?map=' + encodeURIComponent(m.id));
+      st._restoreId = live._restoreId;
+      await post('/state?map=' + encodeURIComponent(m.id), st, 180000);
+    }, 'Карта загружена из файла');
   };
   rd.readAsText(f);
 }
@@ -911,6 +1092,7 @@ function describe(e) {
     '/admin/storage/delete': 'удалил личные данные учётки',
     '/admin/photos/prune': 'удалил ненужные фото',
     '/admin/cache/clear': 'очистил кэш сервера',
+    '/admin/versions/layers': `восстановил выбранные слои на карте ${mapLabel(e.map)}`,
     '/admin/versions/restore': `вернул ${keyName(d.key || '')} к состоянию от ${esc(fmtDate(d.savedAt))}`,
     '/data': 'обновил базовые данные',
     'client-error': d.kind === 'toast' ? `увидел ошибку: «${esc(d.error || '')}»` : `сбой на странице: ${esc(d.error || '')}${d.where ? ` <span class="a-dim">(${esc(d.where)})</span>` : ''}`,
@@ -928,7 +1110,7 @@ function logRowHtml(e) {
     <span class="a-av sm" aria-hidden="true">${esc((e.username || '?').slice(0, 1).toUpperCase())}</span>
     <span class="a-log-text"><b>${esc(e.username || 'неизвестно')}</b> ${describe(e)}${e.count > 1 ? ` <span class="a-chip">×${fmtN(e.count)}</span>` : ''}</span>
     ${lvl ? `<span class="a-status ${lvl}">${lvl === 'bad' ? 'ошибка' : 'отказ'}</span>` : ''}
-    ${e.detail && e.detail.version && !lvl ? `<button type="button" class="a-btn ghost sm" data-undo="${e.detail.version}" data-vkey="${esc(e.detail.vkey || '')}" data-what="${esc(((e.username || '') + ' ' + describe(e)).replace(/<[^>]+>/g, ''))}" data-when="${esc(fmtDate(e.at))}">${uiIcon('undo', 14)} Отменить</button>` : ''}
+    ${e.detail && e.detail.version && !lvl ? `${recoveryButton(e.detail.vkey, e.detail.version)}<button type="button" class="a-btn ghost sm" data-undo="${e.detail.version}" data-vkey="${esc(e.detail.vkey || '')}" data-what="${esc(((e.username || '') + ' ' + describe(e)).replace(/<[^>]+>/g, ''))}" data-when="${esc(fmtDate(e.at))}">${uiIcon('undo', 14)} Отменить</button>` : ''}
   </div>`;
 }
 function dayTitle(iso) {
@@ -938,6 +1120,7 @@ function dayTitle(iso) {
 }
 // «Отменить» в строке журнала — вернуть данные к состоянию перед этим действием.
 function wireUndo(box, after) {
+  wireRecovery(box);
   box.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', async () => {
     const what = b.dataset.vkey === 'shared_layers' ? 'общие слои' : 'карту «' + mapName(b.dataset.vkey) + '»';
     const yes = await ask({ title: 'Отменить это действие?', ok: 'Отменить действие', danger: true,
@@ -1016,9 +1199,10 @@ function versionRowHtml(v) {
       : `Как было до изменений <b>${esc(v.username || 'неизвестно')}</b> ${esc(fmtDate(v.at))}`;
   return `<div class="a-row"><span class="a-av sq" aria-hidden="true">${uiIcon('history', 18)}</span>
     <span class="a-row-main"><b>${what}</b><small>${esc(verSummary(v) || 'пусто')}${v.savedAt ? ' · сохранено ' + esc(fmtDate(v.savedAt)) : ''}</small></span>
-    <span class="a-row-acts"><button type="button" class="a-btn ghost sm" data-restore="${v.id}" data-key="${esc(v.key)}" data-when="${esc(fmtDate(v.savedAt || v.at))}">${uiIcon('undo', 14)} Вернуть</button></span></div>`;
+    <span class="a-row-acts">${recoveryButton(v.key, v.id)}<button type="button" class="a-btn ghost sm" data-restore="${v.id}" data-key="${esc(v.key)}" data-when="${esc(fmtDate(v.savedAt || v.at))}">${uiIcon('undo', 14)} Вернуть</button></span></div>`;
 }
 function wireRestore(box, after) {
+  wireRecovery(box);
   box.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', async () => {
     const yes = await ask({ title: `Вернуть ${keyName(b.dataset.key).replace(/<[^>]+>/g, '')}?`, ok: 'Вернуть', danger: true,
       text: `<p>Будет как на <b>${esc(b.dataset.when)}</b> — у всех, кто её видит.</p><p>Текущее состояние сохранится в истории, так что откат можно отменить.</p>` });
@@ -1031,7 +1215,7 @@ async function renderVersions(box) {
   try { await load('maps'); list = (await api('/admin/versions')).versions; } catch (e) { box.innerHTML = `<div class="a-empty">Не удалось загрузить историю: ${esc(e.message)}</div>`; return; }
   if (stale('log')) return;
   const keys = [...new Set(list.map(v => v.key))];
-  box.innerHTML = '<p class="a-hint" style="margin:0 0 12px">Перед каждым изменением карты и общих слоёв сервер сохраняет, как было. Серия правок одного человека в течение 10 минут — одна точка возврата. Хранятся последние 10 на каждую карту.</p>' +
+  box.innerHTML = '<p class="a-hint" style="margin:0 0 12px">Перед каждым изменением карты и общих слоёв сервер сохраняет, как было. Серия правок одного человека в течение 10 минут — одна точка возврата. Хранятся последние 20 копий каждой карты.</p>' +
     (keys.length ? keys.map(k => `<h2 class="a-h2" style="margin-top:16px">${k === 'shared_layers' ? 'Общие слои' : 'Карта «' + esc(mapName(k)) + '»'}</h2><div class="a-list">${list.filter(v => v.key === k).map(versionRowHtml).join('')}</div>`).join('')
       : '<div class="a-empty">Изменений пока не было — откатывать нечего.</div>');
   wireRestore(box, () => renderVersions(box));

@@ -7,6 +7,7 @@ const express = require('express');
 const cors = require('cors');
 const compression = require('compression');
 const { AsyncLocalStorage } = require('async_hooks');
+const { planRecovery } = require('./recovery');
 const { createJournal } = require('./journal');
 
 // ---------------------------------------------------------------------------
@@ -595,21 +596,48 @@ function describeChange(key, prev, next) {
   const text = parts.length > 3 ? parts.slice(0, 3).join('; ') + ` и ещё ${parts.length - 3}` : parts.join('; ');
   return { text: text.slice(0, 300), destructive };
 }
-async function writeState(key, data) {
+// Serialize the comparison, backup and commit on the same map. A queued
+// autosave from an older tab must not undo a recovery.
+const mapWrites = new Map();
+async function writeState(key, data, options = {}) {
+  if (!findMap(key)) return commitState(key, data, options);
+  const before = mapWrites.get(key) || Promise.resolve();
+  const pending = before.catch(() => {}).then(() => commitState(key, data, options));
+  mapWrites.set(key, pending);
+  try { return await pending; }
+  finally { if (mapWrites.get(key) === pending) mapWrites.delete(key); }
+}
+async function commitState(key, data, options) {
   const st = reqStore.getStore();
-  if (versionedKey(key) && !(st && st.noVersion)) {
+  if (versionedKey(key)) {
     const prev = await readState(key);
+    if (options.recovery && (!prev || options.base !== prev._savedAt)) {
+      throw httpError(409, 'Карта изменилась. Обновите список слоёв и проверьте выбор.');
+    }
+    if (options.autosave && (prev?._restoreId || '') !== (data._restoreId || '')) {
+      throw httpError(409, 'Карту восстановили в другой вкладке. Обновите карту перед сохранением.');
+    }
+    if (options.fullRestore) {
+      const backup = await journal.save(key, prev, { username: storeUser(), force: true, reason: 'before-restore', summary: versionSummary(key, prev) });
+      if (prev && !backup) throw httpError(503, 'Резервная копия не создана. Откат остановлен.');
+      return persistState(key, data);
+    }
     const change = prev ? describeChange(key, prev, data) : { text: '', destructive: false };
     const res = st && st.req && st.req.res;
     if (res && change.text) res.locals.logDetail = { ...(res.locals.logDetail || {}), change: change.text };
     // Изменение данных — всегда своя версия; её номер — в строке журнала,
     // чтобы отменить именно это действие кнопкой «Отменить».
     const id = await journal.save(key, prev, {
-      username: storeUser(), force: Boolean(change.text), reason: change.destructive ? 'delete' : 'change',
+      username: storeUser(), force: options.recovery || Boolean(change.text),
+      reason: options.recovery ? 'before-restore' : change.destructive ? 'delete' : 'change',
       summary: { ...versionSummary(key, prev), change: change.text },
     });
+    if (options.recovery && !id) throw httpError(503, 'Не удалось сохранить резервную копию. Карта не изменена.');
     if (res && id && change.text) res.locals.logDetail = { ...(res.locals.logDetail || {}), version: id, vkey: key };
   }
+  return persistState(key, data);
+}
+async function persistState(key, data) {
   const json = JSON.stringify(data);
   if (db) {
     await db.query(
@@ -677,6 +705,7 @@ app.use((_req, res, next) => {
 // Пароли и данные не пишем — только короткие поля из LOG_FIELDS.
 const LOG_FIELDS = ['username', 'role', 'id', 'name', 'key', 'kind', 'scope', 'map', 'reason', 'confirm'];
 function logRequest(req, res) {
+  if (req.path === '/admin/versions/layers' && req.body?.preview === true && res.statusCode === 200) return;
   if (req.method === 'OPTIONS' || req.path === '/client-error') return;
   if (req.method !== 'POST' && res.statusCode < 500) return;
   const b = isObj(req.body) ? req.body : {};
@@ -788,6 +817,7 @@ app.get('/health', (_req, res) => {
     storage: db ? 'postgresql' : 'file',
     api: 3,
     countries: [...MAP_COUNTRIES],
+    layerRecovery: true,
     authConfigured: Boolean(SESSION_SECRET && AUTH_USERS.size),
     writeAuthConfigured: Boolean(API_KEY),
   });
@@ -1869,10 +1899,11 @@ app.post('/state', requireSession, requireAdmin, requireMapAccess, async (req, r
   try {
     const previous = body._lazy ? await readState(req.map) : null;
     const next = mergeLazyState(previous, body);
-    await writeState(req.map, next);
+    await writeState(req.map, next, { autosave: true });
     clearLayerChunkCache(req.map);
     res.json({ ok: true, savedAt: next._savedAt });
   } catch (e) {
+    if (e.status === 409) return res.status(409).json({ error: e.message });
     console.error('Write error:', e.message);
     res.status(500).json({ error: 'Failed to write state' });
   }
@@ -2262,7 +2293,55 @@ app.get('/admin/versions', requireSession, requireAdmin, async (req, res) => {
   }
 });
 
-// Откат: текущие данные сначала сами сохраняются версией — откат можно отменить.
+// Read a version only within the requested map. Personal layers are never
+// read here. A local backup can supply boundary geometry, never a whole state.
+async function recoverySource(map, id, bounds) {
+  if (bounds !== undefined) {
+    if (id != null || !Array.isArray(bounds)) throw httpError(400, 'Нужны границы одной карты');
+    const layers = bounds.filter(l => l && !l.own).map(cleanOwnLayer).filter(Boolean);
+    if (!layers.length || vertexCount(layers) > OWN_BOUNDS_MAX_VERTICES) {
+      throw httpError(400, 'Не найдены подходящие границы или превышен лимит вершин.');
+    }
+    return { boundLayers: layers };
+  }
+  if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, 'Выберите версию');
+  const v = await journal.getVersion(id);
+  if (!v || v.key !== map || v.data?._app !== 'hm-br') {
+    throw httpError(404, 'Этой копии уже нет в истории карты. Выберите другую версию или файл.');
+  }
+  return v.data;
+}
+
+app.get('/admin/versions/snapshot', requireSession, requireAdmin, requireMapAccess, async (req, res) => {
+  noStore(res);
+  try {
+    res.json(await recoverySource(req.map, Number(req.query.id)));
+  } catch (e) { sendRegistryError(res, e, 'Version download:', 'Не удалось прочитать копию'); }
+});
+
+app.post('/admin/versions/layers', requireSession, requireAdmin, requireMapAccess, async (req, res) => {
+  noStore(res);
+  try {
+    const { id, bounds, preview, selected, base } = req.body || {};
+    const source = await recoverySource(req.map, id, bounds);
+    const current = await readState(req.map);
+    if (!current || current._app !== 'hm-br' || !current._savedAt) throw httpError(409, 'Не удалось проверить текущую карту. Изменений нет.');
+    const plan = planRecovery(current, source);
+    if (preview === true) {
+      return res.json({ base: current._savedAt, items: plan.items,
+        zones: versionSummary(req.map, source).zones, currentZones: versionSummary(req.map, current).zones });
+    }
+    const next = plan.apply(selected);
+    if (!next || base !== current._savedAt) throw httpError(409, 'Состав карты изменился. Проверьте слои заново.');
+    next._savedAt = new Date().toISOString();
+    next._restoreId = crypto.randomUUID();
+    res.locals.logDetail = { key: req.map, sourceId: id || null, restored: new Set(selected).size };
+    await writeState(req.map, next, { recovery: true, base });
+    clearLayerChunkCache(req.map);
+    res.json({ ok: true, savedAt: next._savedAt, summary: versionSummary(req.map, next) });
+  } catch (e) { sendRegistryError(res, e, 'Layer recovery:', 'Не удалось восстановить слои'); }
+});
+
 app.post('/admin/versions/restore', requireSession, requireAdmin, async (req, res) => {
   noStore(res);
   const v = await journal.getVersion((req.body || {}).id);
@@ -2270,15 +2349,13 @@ app.post('/admin/versions/restore', requireSession, requireAdmin, async (req, re
   if (!versionedKey(v.key)) return res.status(409).json({ error: 'Карты этой версии больше нет' });
   res.locals.logDetail = { key: v.key, version: v.id, savedAt: String(v.data._savedAt || '') };
   try {
-    const cur = await readState(v.key);
-    await journal.save(v.key, cur, { username: req.user.username, reason: 'before-restore', force: true, summary: versionSummary(v.key, cur) });
     const data = { ...v.data, _savedAt: new Date().toISOString(), _lazy: false };
-    const st = reqStore.getStore();
-    if (st) st.noVersion = true;
-    await writeState(v.key, data);
+    if (findMap(v.key)) data._restoreId = crypto.randomUUID();
+    await writeState(v.key, data, { fullRestore: true });
     if (findMap(v.key)) clearLayerChunkCache(v.key);
     res.json({ ok: true, key: v.key });
   } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
     console.error('Restore error:', e.message);
     res.status(500).json({ error: 'Не удалось вернуть версию' });
   }

@@ -285,3 +285,11 @@ button.a-row:hover { border-color: var(--acc-d); box-shadow: var(--shadow-card);
 .a-country .a-country-head:has(:indeterminate) { border-color: var(--acc); }
 .a-country-head small { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--mut); }
 .a-country .a-checks { margin: 6px 0 0 16px; }
+
+#rc-preview { display: grid; gap: 12px; min-width: 0; }
+#rc-source, #rc-preview .a-block { min-width: 0; overflow-wrap: anywhere; }
+#rc-select { min-width: 0; max-width: 100%; }
+.a-check.rc-item { padding: 10px; line-height: 1.4; }
+.rc-item input { flex-shrink: 0; }
+.rc-item small { display: block; color: var(--mut); margin-top: 4px; }
+.rc-controls { position: sticky; bottom: 0; background: var(--bg); padding-block: 6px; }

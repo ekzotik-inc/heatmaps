@@ -151,7 +151,7 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route(`${web.base}/index.html`, async route => {
-      const res = await route.fetch();
+      const res = await route.fetch({ maxRetries: 2 });
       route.fulfill({ response: res, body: (await res.text()).replace(PROD_SERVER, `window._HM_SERVER_URL = '${api.base}'`) });
     });
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
@@ -184,8 +184,8 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('dialog', d => d.accept());
-    await page.route(`${web.base}/admin.html`, async route => {
-      const res = await route.fetch();
+    await page.route(`${web.base}/admin.html*`, async route => {
+      const res = await route.fetch({ maxRetries: 2 });
       route.fulfill({ response: res, body: (await res.text()).replace(PROD_SERVER, `window._HM_SERVER_URL = '${api.base}'`) });
     });
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
@@ -788,6 +788,40 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     await adm.close();
   });
 
+  await t.test('a recovery link offers only missing layers, keeps latest points and reloads the restored map', async () => {
+    const { token } = await (await api.request('/auth/login', json({ username: 'boss', password: USERS.boss.password }))).json();
+    const write = (url, body) => api.request(url, json(body, { ...bearer(token), 'X-API-Key': API_KEY }));
+    const { map } = await (await write('/maps', { name: 'Sample recovery' })).json();
+    const zone = { id: 'z1', name: 'Площадь', mp: [[[[69.20, 41.28], [69.22, 41.3], [69.24, 41.28], [69.20, 41.28]]]] };
+    const base = { _app: 'hm-br', heatKeys: [], layers: {}, customPtLayers: [] };
+    const url = '/state?map=' + map.id;
+    await write(url, { ...base, boundLayers: [{ id: 'b1', name: 'Контуры', zones: [zone] }],
+      customPtLayers: [{ id: 'cpt_aaa', name: 'Другой слой', recs: [] }] });
+    const added = [{ id: 'cpt_bbb', name: 'Новые', recs: [{ lat: 41.2, lon: 69.2 }, { lat: 41.3, lon: 69.3 }] }];
+    await write(url, { ...base, boundLayers: [], customPtLayers: added });
+    const adm = await openAdmin('?recover=Sample%20recovery#maps');
+    const { page } = adm;
+    await page.waitForSelector('#rc-preview .rc-item');
+    assert.equal(await page.isChecked('#rc-preview [value="bounds:b1"]'), true);
+    assert.equal(await page.isChecked('#rc-preview [value="points:cpt_aaa"]'), false);
+    assert.equal(await page.locator('#rc-preview .rc-item').count(), 2);
+    await page.click('.rc-controls button');
+    const saved = page.waitForResponse(r => r.url().includes('/admin/versions/layers?map='));
+    await page.click('#a-dlg-ok');
+    assert.equal((await saved).status(), 200);
+    await page.waitForSelector('#a-drawer-body a:has-text("Открыть карту")');
+    const now = await (await api.request(url, { headers: bearer(token) })).json();
+    assert.deepEqual(now.customPtLayers, added);
+    assert.deepEqual(now.boundLayers[0].zones, [zone]);
+    assert.deepEqual(adm.errors, []);
+    await adm.close();
+    const app = await open('boss', map.id);
+    assert.deepEqual(await app.page.evaluate(() => [boundLayers[0].name, boundLayers[0].zones.length, buildStateSnapshot()._restoreId]), ['Контуры', 1, now._restoreId]);
+    assert.deepEqual(app.errors, []);
+    await app.close();
+    await write('/maps/delete', { id: map.id, confirm: map.name });
+  });
+
   await t.test('admin signs in and the map starts without page errors', async () => {
     const s = await open('boss');
     assert.deepEqual(s.errors, []);
@@ -840,7 +874,7 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       const page = await ctx.newPage();
       page.on('dialog', d => d.accept());
       await page.route(web.base + '/index.html', async route => {
-        const response = await route.fetch();
+        const response = await route.fetch({ maxRetries: 2 });
         await route.fulfill({ response, body: (await response.text()).replace(PROD_SERVER, `window._HM_SERVER_URL = '${api.base}'`) });
       });
       await page.goto(web.base + '/index.html', { waitUntil: 'domcontentloaded' });

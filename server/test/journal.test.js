@@ -113,3 +113,58 @@ test('a shared layer removed from one map: named in the journal and undone from 
   assert.equal((await boss.post('/admin/versions/restore', { id: hide.detail.version })).status, 200);
   assert.deepEqual((await (await com.get('/shared/layers?map=comdep')).json()).layers.map(l => l.name), ['Общие ТТ'], 'back on the map');
 });
+
+test('recover selected zones from the pre-deletion copy, without losing newer work', async t => {
+  const srv = await startServer(USERS);
+  t.after(() => srv.stop());
+  const admin = await signIn(srv, 'boss', USERS.boss.password);
+  const user = await signIn(srv, 'com', USERS.com.password);
+  const map = '/state?map=comdep', url = '/admin/versions/layers?map=comdep';
+  const zone = id => ({ id, name: id, mp: [[[[68, 41], [69, 41], [69, 42], [68, 41]]]] });
+  const original = { _app: 'hm-br', heatKeys: ['custom_1'], layers: { custom_1: { name: 'LAMP', recs: [{ lat: 41, lon: 69, vol: 1 }] } },
+    customPtLayers: [{ id: 'a', name: 'NTP', recs: [] }, { id: 'b', name: 'Removed', recs: [] }],
+    boundLayers: [{ id: 'bl1', name: 'West', zones: [zone('w')] }, { id: 'bl2', name: 'East', zones: [zone('a'), zone('b')] }] };
+  const live = { _app: 'hm-br', heatKeys: [], layers: {}, boundSel: ['bl2:a'],
+    customPtLayers: [{ id: 'a', name: 'NTP', recs: [{ lat: 41, lon: 69 }, { lat: 42, lon: 69 }] }],
+    boundLayers: [{ id: 'bl2', name: 'Renamed', zones: [{ ...zone('a'), color: '#aa2233' }] }] };
+  await admin.post(map, original);
+  await admin.post(map, live);
+  const versions = async () => (await (await admin.get('/admin/versions?key=comdep')).json()).versions;
+  const { id } = (await versions())[0];
+  const preview = { id, preview: true };
+  assert.equal((await user.post(url, preview)).status, 403);
+  assert.equal((await user.get('/admin/versions/snapshot?map=comdep&id=' + id)).status, 403);
+  assert.equal((await admin.get('/admin/versions/snapshot?map=other&id=' + id)).status, 404);
+  assert.equal((await admin.post(url.replace('comdep', 'other'), preview)).status, 404);
+  const snapshot = await (await admin.get('/admin/versions/snapshot?map=comdep&id=' + id)).json();
+  assert.deepEqual(snapshot.boundLayers, original.boundLayers);
+  const plan = await (await admin.post(url, preview)).json();
+  assert.equal(plan.zones, 3);
+  assert.deepEqual(plan.items.map(x => x.key), ['bounds:bl1', 'bounds:bl2', 'heat:custom_1', 'points:b']);
+  assert.equal((await versions()).length, 1);
+  const selected = ['bounds:bl2', 'bounds:bl1'];
+  assert.equal((await admin.post(url, { id, selected, base: 'stale' })).status, 409);
+  assert.equal((await admin.post(url, { id, selected: ['points:a'], base: plan.base })).status, 409);
+  const results = await Promise.all([1, 2].map(() => admin.post(url, { id, selected, base: plan.base })));
+  assert.deepEqual(results.map(x => x.status).sort(), [200, 409]);
+  const now = await (await admin.get(map)).json();
+  assert.deepEqual(now.boundLayers[0], { ...live.boundLayers[0], zones: [live.boundLayers[0].zones[0], zone('b')] });
+  assert.deepEqual(now.boundLayers[1], { ...original.boundLayers[0], visible: true });
+  assert.deepEqual(now.boundSel, live.boundSel);
+  assert.deepEqual(now.customPtLayers, live.customPtLayers);
+  assert.deepEqual(now.heatKeys, []);
+  const backup = (await versions())[0];
+  assert.equal(backup.reason, 'before-restore');
+  assert.equal((await admin.post(map, live)).status, 409, 'old tab cannot overwrite recovered boundaries');
+  assert.equal((await admin.post(map, now)).status, 200);
+  const next = await (await admin.post(url, preview)).json();
+  assert.deepEqual(next.items.map(x => x.key), ['heat:custom_1', 'points:b']);
+  assert.equal((await admin.post(url, { id, selected: ['heat:custom_1', 'points:b'], base: next.base })).status, 200);
+  const merged = await (await admin.get(map)).json();
+  assert.deepEqual(merged.layers, original.layers);
+  assert.equal(merged.customPtLayers.length, 2);
+  assert.equal((await admin.post('/admin/versions/restore', { id: backup.id })).status, 200);
+  assert.deepEqual((await (await admin.get(map)).json()).boundLayers, live.boundLayers);
+  const filePlan = await (await admin.post(url, { preview: true, bounds: original.boundLayers })).json();
+  assert.deepEqual(filePlan.items.map(x => x.key), ['bounds:bl1', 'bounds:bl2']);
+});
