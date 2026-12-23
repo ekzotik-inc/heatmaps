@@ -24,6 +24,7 @@
     "parseSheet": "readonly",
     "toRecs": "readonly",
     "slimRecs": "readonly",
+    "MAP_COUNTRY_NAMES": "readonly",
     "MAP_ICONS": "readonly",
     "isExpansionMap": "readonly",
     "mapIconHtml": "readonly",

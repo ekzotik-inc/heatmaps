@@ -3071,3 +3071,29 @@ small, .vt-txt small { font-size: 11px; }
   #expansion nav button[aria-pressed=true] { color:var(--acc-d); }
   #map .ex-names .ex-label:is(:hover,:focus-visible,.is-active) { background:var(--acc-d);color:var(--on-accent); }
 }
+
+/* Выбор страны и карты */
+#picker-title:focus { outline: none; }
+#auth-screen #map-cards { padding: 5px; margin: -5px; gap: 10px; max-height: min(500px, 55vh); }
+#auth-screen .map-card { flex: none; }
+#auth-screen .map-card .mode-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#auth-screen .map-card .mode-body > span { display: block; }
+#auth-screen .map-card > svg { color: var(--mut); flex: none; margin-right: 5px; }
+#auth-screen .country-card .mode-icon { width: 72px; height: 52px; }
+.country-card .mode-icon svg { width: 60px; height: 42px; fill: currentColor; }
+#auth-screen .country-card .mode-name { font-size: 17px; }
+#auth-screen .country-card:disabled {
+  cursor: not-allowed; color: var(--mut); background: #0e243860; border-color: #abcde421;
+}
+#auth-screen .country-card:disabled .mode-icon { color: #86a2b6; background: #9ec1dc12; }
+#auth-screen .map-card:enabled:is(:hover,:focus-visible) > svg { color: var(--acc-d); }
+#picker-back {
+  display: inline-flex; gap: 8px; align-items: center; margin-top: 21px; padding: 6px 0;
+  color: var(--acc-d); border: 0; background: none; cursor: pointer; font: 580 14px "Inter";
+}
+#picker-back[hidden] { display: none; }
+#picker-back:hover { color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  #map-cards .map-card > svg { transition: transform .18s ease; }
+  #map-cards .map-card:enabled:hover > svg { transform: translateX(3px); }
+}

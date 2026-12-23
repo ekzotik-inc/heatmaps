@@ -313,13 +313,13 @@ function userRowHtml(u) {
   return `<button type="button" class="a-row" data-user="${esc(u.username)}">
     <span class="a-av" aria-hidden="true">${esc(u.username.slice(0, 1).toUpperCase())}</span>
     <span class="a-row-main"><b>${esc(u.username)}${isAdminU(u) ? ' <span class="a-chip dark">Админ</span>' : ''}${me ? ' <span class="a-chip">это вы</span>' : ''}</b>
-      <small>${isAdminU(u) ? 'Все карты и эта страница' : `Карты: ${maps.length ? esc(maps.map(m => m.name).join(', ')) : '<b>нет ни одной</b>'} · Может: ${esc(canText(u))}`}</small></span>
+      <small>${isAdminU(u) ? 'Все страны и карты · Админ-панель' : `${maps.length ? esc([...new Set(maps.map(m => MAP_COUNTRY_NAMES[m.country]))].join(', ')) + ' · ' + esc(maps.map(m => m.name).join(', ')) : '<b>нет ни одной</b>'} · Может: ${esc(canText(u))}`}</small></span>
     ${uiIcon('right', 18).replace('<svg', '<svg class="chev"')}
   </button>`;
 }
 async function renderUsers() {
-  const head = page('Учётки', 'Учётка — это человек: логин и пароль, какие карты он видит и что может делать. Нажмите на учётку, чтобы изменить.',
-    `<button type="button" class="a-btn ghost" id="u-dist" disabled>Дистрибуция</button> <button type="button" class="a-btn" id="u-new">${uiIcon('userplus', 16)} Новая учётка</button>`);
+  const head = page('Учётки', 'Выберите учётку, чтобы настроить доступ к странам, картам и действиям.',
+    `<button type="button" class="a-btn ghost" id="u-dist" disabled>Дистрибуция</button> <button type="button" class="a-btn" id="u-new" disabled>${uiIcon('userplus', 16)} Новая учётка</button>`);
   const toolbar = `<div class="a-toolbar"><label class="a-search">${uiIcon('search', 16)}<input type="search" class="mf-input" id="u-q" placeholder="Найти по логину" aria-label="Найти учётку" value="${esc(_uq)}"/></label>
     <select class="mf-input" id="u-f" aria-label="Показать"><option value="">Все</option><option value="admin"${_uf === 'admin' ? ' selected' : ''}>Админы</option><option value="user"${_uf === 'user' ? ' selected' : ''}>Остальные</option>
     ${D.maps.map(m => `<option value="map:${esc(m.id)}"${_uf === 'map:' + m.id ? ' selected' : ''}>Видят «${esc(m.name)}»</option>`).join('')}</select></div>`;
@@ -327,6 +327,7 @@ async function renderUsers() {
   $('u-new').addEventListener('click', openNewUser);
   try { await load('users', 'maps'); } catch (e) { $('u-list').innerHTML = `<div class="a-empty">Не удалось загрузить учётки: ${esc(e.message)}</div>`; return; }
   if (stale('users')) return;
+  $('u-new').disabled = false;
   $('u-dist').disabled = false;
   $('u-dist').addEventListener('click', () => openNewUser(true));
   const draw = () => {
@@ -347,7 +348,45 @@ async function refreshUsers() {
   if (_section === 'maps') renderMaps();
   redrawDrawer();
 }
-const mapChecks = (picked, attr) => `<div class="a-checks">${D.maps.map(m => `<label class="a-check"><input type="checkbox" ${attr} value="${esc(m.id)}"${picked.has(m.id) ? ' checked' : ''}/>${mapIconHtml(m.icon, 15)}${esc(m.name)}</label>`).join('')}</div>`;
+// Страна объединяет текущие разрешения на карты. Новые карты закрыты,
+// пока администратор явно не даст к ним доступ.
+function mapChecks(picked, attr) {
+  return `<p>Выберите страну целиком или отметьте отдельные карты. Новые карты добавляются вручную.</p>` +
+    Object.entries(MAP_COUNTRY_NAMES).map(([code, name]) => {
+      const maps = D.maps.filter(m => m.country === code);
+      if (maps.length === 1 && maps[0].name === name) {
+        const id = maps[0].id;
+        return `<div class="a-country"><label class="a-check a-country-head">
+          <input type="checkbox" data-grant="${code}" ${attr} value="${esc(id)}"${picked.has(id) ? ' checked' : ''}/>
+          ${name}<small></small></label></div>`;
+      }
+      return `<div class="a-country">
+        <label class="a-check a-country-head"><input type="checkbox" data-grant="${code}" ${maps.length ? '' : 'disabled'}/>
+          ${name}<small>${maps.length ? '' : 'Нет карт на сервере'}</small></label>
+        <div class="a-checks">${maps.map(m => `<label class="a-check">
+          <input type="checkbox" ${attr} value="${esc(m.id)}"${picked.has(m.id) ? ' checked' : ''}/>
+          ${mapIconHtml(m.icon, 15)}${esc(m.name)}</label>`).join('')}</div></div>`;
+    }).join('');
+}
+function wireMapChecks(body, changed) {
+  body.querySelectorAll('.a-country').forEach(group => {
+    const all = group.querySelector('[data-grant]');
+    const list = [...group.querySelectorAll('[data-umap], [data-nmap]')];
+    if (!list.length) return;
+    const sync = () => {
+      const n = list.filter(cb => cb.checked).length;
+      all.checked = n === list.length;
+      all.indeterminate = n > 0 && n < list.length;
+      group.querySelector('small').textContent = n + ' из ' + list.length;
+    };
+    sync();
+    group.addEventListener('change', e => {
+      if (e.target === all) list.forEach(cb => { cb.checked = all.checked; });
+      sync();
+      changed([...body.querySelectorAll('[data-umap]:checked, [data-nmap]:checked')].map(cb => cb.value));
+    });
+  });
+}
 const permRows = (perms, attr) => PERMS.map(([p, l, d]) => `<div class="a-perm"><div><b>${esc(l)}</b><small>${esc(d)}</small></div>${switchHtml(perms[p], `${attr}="${p}"`, l)}</div>`).join('');
 function openUser(username) {
   openDrawer({
@@ -361,11 +400,11 @@ function openUser(username) {
       body.innerHTML = `
         <div class="a-block"><div class="a-perm"><div><b>Админ</b><small>${me ? 'Это вы — снять с себя админа нельзя' : 'Видит все карты, правит их и заходит на эту страницу'}</small></div>${switchHtml(admin, 'id="u-admin"', 'Админ', me)}</div></div>
         ${admin ? '' : `
-        <div class="a-block"><h3>Какие карты видит</h3>
+        <div class="a-block"><h3>Страны и карты</h3>
           ${picked.size ? '' : '<p><b>Сейчас не видит ни одной карты</b> — отметьте нужные.</p>'}
           ${mapChecks(picked, 'data-umap')}
         </div>
-        <div class="a-block"><h3>Что может делать</h3><p>Смотреть карты может всегда. Включённое — дополнительно.</p>
+        <div class="a-block"><h3>Что может делать</h3><p>Можно смотреть выбранные карты. Дополнительные права включаются отдельно.</p>
           <div>${permRows(u.perms, 'data-uperm')}</div></div>`}
         <div class="a-block"><h3>Пароль</h3>
           <p>${me ? 'Другие ваши сессии будут завершены.' : 'Все сессии этого логина завершатся — человек войдёт с новым паролем.'}</p>
@@ -384,11 +423,11 @@ function openUser(username) {
         if (yes) await act(() => post('/auth/role', { username: u.username, role: on ? 'admin' : 'user' }), on ? `${u.username} — админ` : `${u.username} больше не админ — отметьте ему карты`);
         refreshUsers();
       });
-      body.querySelectorAll('[data-umap]').forEach(cb => cb.addEventListener('change', async () => {
-        const maps = [...body.querySelectorAll('[data-umap]:checked')].map(x => x.value);
-        await act(() => post('/auth/maps', { username: u.username, maps }), 'Карты сохранены');
-        refreshUsers();
-      }));
+      wireMapChecks(body, async maps => {
+        body.querySelectorAll('.a-country input').forEach(el => { el.disabled = true; });
+        await act(() => post('/auth/maps', { username: u.username, maps }), 'Доступ сохранён');
+        await refreshUsers();
+      });
       body.querySelectorAll('[data-uperm]').forEach(el => wireSwitch(el, async on => {
         await act(() => post('/auth/perms', { username: u.username, perms: { [el.dataset.uperm]: on } }), 'Сохранено');
         refreshUsers();
@@ -426,8 +465,8 @@ function openNewUser(expansion = false) {
         </div>
         <div class="a-block"><div class="a-perm"><div><b>Админ</b><small>Видит все карты, правит их и заходит на эту страницу</small></div>${switchHtml(st.admin, 'id="n-admin"', 'Админ')}</div></div>
         <div id="n-access"${st.admin ? ' hidden' : ''}>
-          <div class="a-block"><h3>Какие карты видит</h3>${mapChecks(st.maps, 'data-nmap')}</div>
-          <div class="a-block" style="margin-top:14px"><h3>Что может делать</h3><p>Смотреть карты может всегда. Включённое — дополнительно.</p><div>${permRows(st.perms, 'data-nperm')}</div></div>
+          <div class="a-block"><h3>Страны и карты</h3>${mapChecks(st.maps, 'data-nmap')}</div>
+          <div class="a-block" style="margin-top:14px"><h3>Что может делать</h3><p>Можно смотреть выбранные карты. Дополнительные права включаются отдельно.</p><div>${permRows(st.perms, 'data-nperm')}</div></div>
         </div>
         <button type="button" class="a-btn wide" id="n-create">${uiIcon('userplus', 16)} Создать учётку</button>`;
       if (expansion) {
@@ -442,7 +481,7 @@ function openNewUser(expansion = false) {
         $('n-admin').classList.toggle('on', on); $('n-admin').setAttribute('aria-checked', String(on));
         $('n-access').hidden = on;
       });
-      body.querySelectorAll('[data-nmap]').forEach(cb => cb.addEventListener('change', () => { if (cb.checked) st.maps.add(cb.value); else st.maps.delete(cb.value); }));
+      wireMapChecks(body, maps => { st.maps = new Set(maps); });
       body.querySelectorAll('[data-nperm]').forEach(el => wireSwitch(el, on => {
         st.perms[el.dataset.nperm] = on;
         el.classList.toggle('on', on); el.setAttribute('aria-checked', String(on));
@@ -496,7 +535,7 @@ async function renderMaps() {
     return `<div class="a-row">
       <span class="a-av sq" aria-hidden="true">${mapIconHtml(m.icon, 20)}</span>
       <span class="a-row-main"><b>${esc(m.name)}</b>
-        <small>${esc(m.desc || (m.country === 'kg' ? 'Кыргызстан' : 'Узбекистан'))} · ${st.bytes ? fmtBytes(st.bytes) + (st.updatedAt ? ', изменена ' + fmtDate(st.updatedAt) : '') : 'пустая'}${st.photos ? ' · фото: ' + fmtN(st.photos) : ''}</small>
+        <small>${MAP_COUNTRY_NAMES[m.country]}${m.desc ? ' · ' + esc(m.desc) : ''} · ${st.bytes ? fmtBytes(st.bytes) + (st.updatedAt ? ', изменена ' + fmtDate(st.updatedAt) : '') : 'пустая'}${st.photos ? ' · фото: ' + fmtN(st.photos) : ''}</small>
         <span class="a-chips">${who.length ? who.map(u => `<span class="a-chip acc">${esc(u.username)}</span>`).join('') : '<span class="a-chip off">видят только админы</span>'}</span></span>
       <span class="a-row-acts">
         <a class="a-btn ghost sm" href="index.html?map=${encodeURIComponent(m.id)}" target="_blank" rel="noopener">${uiIcon('external', 14)} Открыть</a>
@@ -529,8 +568,7 @@ function openMap(id) {
           <label class="a-field"><span>Описание</span><input type="text" class="mf-input" id="mf-desc" maxlength="120" value="${esc(m ? m.desc || '' : '')}" placeholder="Для кого эта карта" autocomplete="off"/><small>Видно при выборе карты</small></label>
           <div class="a-field"><span>Значок</span><div class="a-icons" id="mf-icons">${MAP_ICONS.map(ic => `<button type="button" data-ic="${ic}" class="${ic === icon ? 'on' : ''}" aria-label="Значок карты" aria-pressed="${ic === icon}">${mapIconHtml(ic)}</button>`).join('')}</div></div>
           <label class="a-field"><span>Страна</span><select id="mf-country" class="mf-input"${m && m.base ? ' disabled' : ''}>
-            <option value="uz"${!m || m.country !== 'kg' ? ' selected' : ''}>Узбекистан — города, районы, статистика УЗ</option>
-            <option value="kg"${m && m.country === 'kg' ? ' selected' : ''}>Кыргызстан — города и статистика КГ</option></select></label>
+            ${Object.entries(MAP_COUNTRY_NAMES).map(([code, name]) => `<option value="${code}"${m && m.country === code ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
         </div>
         <div class="a-block"><h3>Кто видит карту</h3><p>Админы видят все карты. Отметьте учётки, которым карта нужна.</p>
           ${users.length ? `<div class="a-checks">${users.map(u => `<label class="a-check"><input type="checkbox" data-mwho value="${esc(u.username)}"${seeing.has(u.username) ? ' checked' : ''}/>${esc(u.username)}</label>`).join('')}</div>` : '<p>Других учёток пока нет.</p>'}</div>
@@ -546,9 +584,29 @@ function openMap(id) {
         icon = b.dataset.ic;
         body.querySelectorAll('[data-ic]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
       }));
+      // Пока обновляется сервер, старый реестр не умеет сохранять страну mn.
+      if (!D.maps.some(x => x.country === 'mn')) {
+        const option = $('mf-country').querySelector('[value="mn"]');
+        option.disabled = true;
+        option.textContent = 'Монголия · ожидается обновление сервера';
+      }
       if (m && isExpansionMap(m)) {
         $('mf-icons').closest('.a-field').hidden = true;
         $('mf-country').disabled = true;
+      }
+      // При копировании не переносим отгрузки или склады на другую страну.
+      if (!m) {
+        const filterSources = () => {
+          const select = $('mf-copy');
+          const country = $('mf-country').value;
+          [...select.options].slice(1).forEach(option => {
+            const source = D.maps.find(x => x.id === option.value);
+            option.disabled = option.hidden = source.country !== country || isExpansionMap(source);
+          });
+          if (select.selectedOptions[0]?.disabled) select.value = '';
+        };
+        filterSources();
+        $('mf-country').addEventListener('change', filterSources);
       }
       $('mf-name').focus();
       $('mf-submit').addEventListener('click', async () => {

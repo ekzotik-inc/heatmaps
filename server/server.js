@@ -382,10 +382,11 @@ const BASE_MAPS = [
   { id: 'comdep', name: 'Com Dep', desc: 'Карта коммерческого отдела', icon: '🗂', country: 'uz', viewers: ['comdep'] },
   { id: 'other', name: 'Другая', desc: 'Карта второго отдела', icon: '🗺', country: 'uz', viewers: ['other'] },
   { id: 'kg', name: 'Кыргызстан', desc: 'Карта по городам Кыргызстана', icon: '🇰🇬', country: 'kg', viewers: ['kg'] },
+  { id: 'mn', name: 'Монголия', desc: 'Города и аймаки Монголии', icon: '🇲🇳', country: 'mn', viewers: [] },
 ];
 const BASE_IDS = new Set(BASE_MAPS.map(m => m.id));
 const VIEWER_ROLES = ['comdep', 'other', 'kg'];
-const MAP_COUNTRIES = new Set(['uz', 'kg']);
+const MAP_COUNTRIES = new Set(['uz', 'kg', 'mn']);
 const MAP_REGISTRY_KEY = 'maps';
 const MAX_CUSTOM_MAPS = 40;
 let mapRegistry = [];          // сохранённые записи: правки исходных карт + новые карты
@@ -406,7 +407,7 @@ function allMaps() {
   const base = BASE_MAPS.map(b => {
     const e = byId.get(b.id) || {};
     // Роль исходной карты всегда видит свою карту — убрать её нельзя.
-    const viewers = [...new Set([b.id, ...cleanViewers(e.viewers || b.viewers)])];
+    const viewers = cleanViewers([b.id, ...cleanViewers(e.viewers || b.viewers)]);
     return { ...b, name: e.name || b.name, desc: e.desc != null ? e.desc : b.desc, icon: e.icon || b.icon, viewers, base: true, createdAt: '' };
   });
   const custom = mapRegistry.filter(m => !BASE_IDS.has(m.id)).map(m => ({ ...m, base: false }));
@@ -786,20 +787,28 @@ app.get('/health', (_req, res) => {
     ts: new Date().toISOString(),
     storage: db ? 'postgresql' : 'file',
     api: 3,
+    countries: [...MAP_COUNTRIES],
     authConfigured: Boolean(SESSION_SECRET && AUTH_USERS.size),
     writeAuthConfigured: Boolean(API_KEY),
   });
 });
 
-// All data reads now require a valid server-side session.
-app.get('/data/meta', requireSession, async (_req, res) => {
+// /data — исходная выгрузка Узбекистана. У других стран свои слои в /state.
+// Отзыв последней карты страны действует и для уже открытой сессии.
+function requireUzDataset(req, res, next) {
+  if (!allMaps().some(m => m.country === 'uz' && canAccessMap(req.user, m))) {
+    return res.status(403).json({ error: 'Нет доступа к данным Узбекистана' });
+  }
+  next();
+}
+app.get('/data/meta', requireSession, requireUzDataset, async (_req, res) => {
   noStore(res);
   const data = await readState('dataset');
   if (!data) return res.json({ empty: true });
   res.json({ _app: 'hm-data-meta', _revision: data._savedAt || '', _v: data._v || 1 });
 });
 
-app.get('/data', requireSession, async (_req, res) => {
+app.get('/data', requireSession, requireUzDataset, async (_req, res) => {
   noStore(res);
   const data = await readState('dataset');
   if (!data) return res.json({ empty: true });

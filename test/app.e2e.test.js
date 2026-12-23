@@ -49,7 +49,7 @@ function launchOptions() {
   return opts;
 }
 
-// Без базовой выгрузки /data карта не стартует («На сервере нет базовых данных»).
+// Базовая выгрузка для карт Узбекистана.
 const DATASET = {
   _app: 'hm-data',
   cig: { name: 'Сигареты', recs: [{ lat: 41.3, lon: 69.25, vol: 5, fil: 'Ташкент', name: 'A' }] },
@@ -161,7 +161,9 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     await page.fill('#auth-user', user);
     await page.fill('#auth-pass', USERS[user].password);
     await page.click('#auth-submit');
-    // Админу и тем, кому открыто несколько карт, сначала показывают выбор карты.
+    await page.waitForSelector('#map-cards [data-country]');
+    const country = await page.evaluate(id => mapInfo(id).country, map);
+    await page.click(`#map-cards [data-country="${country}"]`);
     const card = `#map-cards .map-card[data-map="${map}"]`;
     await page.waitForFunction(sel => {
       const el = document.querySelector(sel);
@@ -490,6 +492,43 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     await viewer.close();
   });
 
+  await t.test('Mongolia has its own frame, city search, statistics and selectable regions without warehouses', async () => {
+    const s = await open('boss', 'mn');
+    const { page } = s;
+    const initial = await page.evaluate(() => ({
+      mapId: currentMap, country: COUNTRY, cities: CITIES.length, regions: cityDistricts().length,
+      loadedUz: !!DATA._loaded, warehouses: !!document.querySelector('#ex-import'),
+      frame: map.getBounds().contains(countryFrame()), template: sampleLocation(),
+      layers: toRecs([{ lat: 47.91, lon: 106.91 }, { lat: 49.03, lon: 104.08 }]).map(r => r.fil),
+      aimag: boundZones().find(z => zoneHas(z, 46.36111, 108.36111))?.name,
+    }));
+    assert.deepEqual(initial, {
+      mapId: 'mn', country: 'mn', cities: 23, regions: 22, loadedUz: false, warehouses: false, frame: true,
+      template: { lat: 47.90771, lon: 106.88324, addr: 'г. Улан-Батор, ул. Примерная 1' },
+      layers: ['Улан-Батор', 'Эрдэнэт'], aimag: 'Говь-Сумбэр',
+    });
+    await page.click('#city-filter-trigger');
+    await page.fill('#city-filter-search', 'Улаанбаатар');
+    await page.click('[data-city-option="Улан-Батор"]');
+    const info = await page.textContent('#city-info');
+    assert.match(info, /1\s673\s279/);
+    assert.match(info, /₮/);
+    assert.doesNotMatch(info, /NaN|undefined|Кыргызстан|Нацкомстат РУз/);
+    await page.fill('#city-filter-search', 'Erdenet');
+    await page.click('[data-city-option="Эрдэнэт"]');
+    assert.match(await page.textContent('#city-info'), /1\s775\s818/);
+    await page.keyboard.press('Escape');
+    await page.click('#map-switch');
+    await page.click('[data-countries]');
+    await page.waitForSelector('[data-country="uz"]');
+    await page.click('[data-country="uz"]');
+    assert.equal(await page.locator('#map-cards [data-map="mn"], #map-cards [data-map="kg"]').count(), 0);
+    await page.click('#picker-back');
+    assert.equal(await page.locator('#map-cards button:enabled').count(), 3);
+    assert.deepEqual(s.errors, []);
+    await s.close();
+  });
+
   // Владелец: «Все города» — камера отдаляется на весь Узбекистан, а не
   // улетает к случайной точке с ошибочными координатами.
   await t.test('all cities frames the whole country, ignoring stray points', async () => {
@@ -597,6 +636,16 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       await fresh;
     };
     assert.deepEqual([await page.isChecked('[data-umap][value="comdep"]'), await page.isChecked('[data-umap][value="kg"]')], [true, false], 'what it sees now');
+    await saved(() => page.check('[data-grant="mn"]'));
+    assert.deepEqual(await viewerMaps(), ['comdep', 'mn']);
+    const granted = await open('viewer', 'mn');
+    assert.equal(await granted.page.evaluate(() => COUNTRY), 'mn');
+    await saved(() => page.uncheck('[data-grant="mn"]'));
+    await granted.page.reload({ waitUntil: 'domcontentloaded' });
+    await granted.page.waitForSelector('[data-country="mn"]:disabled');
+    assert.deepEqual(await granted.page.locator('#map-cards button:enabled').evaluateAll(els => els.map(b => b.dataset.country)), ['uz']);
+    assert.deepEqual(granted.errors, []);
+    await granted.close();
     await saved(() => page.check('[data-umap][value="kg"]'));
     assert.deepEqual(await viewerMaps(), ['comdep', 'kg']);
     await saved(() => page.uncheck('[data-umap][value="kg"]'));
@@ -820,6 +869,10 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       assert.equal(await page.getAttribute('#auth-pass', 'type'), 'password');
       await page.fill('#auth-pass', password);
       await page.click('#auth-submit');
+      await page.waitForSelector('[data-country="uz"]:enabled');
+      assert.deepEqual(await page.locator('#map-cards button').evaluateAll(els => els.map(b => [b.dataset.country, b.disabled])),
+        [['uz', false], ['kg', true], ['mn', true]]);
+      await page.click('[data-country="uz"]');
       await page.waitForSelector('#ex-import');
       assert.equal(await page.evaluate(() => MAP_LIST.length), 1);
       assert.equal(await page.evaluate(async () => (await authFetch(SERVER_URL + '/state?map=comdep')).status), 403);

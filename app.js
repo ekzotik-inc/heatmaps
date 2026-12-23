@@ -288,7 +288,7 @@ function ourPtsInCity(c) {
   return n;
 }
 
-// City config is PER-MAP (Узбекистан vs Кыргызстан) — see COUNTRIES /
+// City config is PER-MAP (Узбекистан, Кыргызстан, Монголия) — see COUNTRIES /
 // applyCountry() below. Declared here so cityOf()/renderCityInfo() can
 // reference them; actual values are set when a map is chosen (start of startApp).
 let CITIES = [], CITY_STATS = {}, CC = {};
@@ -296,8 +296,10 @@ let SMOKE_M = 0.194, SMOKE_F = 0.009, SMOKE_AVG = (SMOKE_M + SMOKE_F) / 2;
 let WAGE_UNIT = 'млн', WAGE_CUR = 'сум/мес (2025)';
 function cityOf(lat, lon) {
   let best = CITIES[0], bd = 1e9;
+  // На широте Монголии градус долготы существенно короче градуса широты.
+  const scale = COUNTRY === 'mn' ? Math.cos(lat * Math.PI / 180) : 1;
   for (const c in CC) {
-    const d = (lat - CC[c][0]) ** 2 + (lon - CC[c][1]) ** 2;
+    const d = (lat - CC[c][0]) ** 2 + ((lon - CC[c][1]) * scale) ** 2;
     if (d < bd) { bd = d; best = c; }
   }
   return best;
@@ -458,7 +460,7 @@ function canonicalCities(list) {
   return ordered.length === CITIES.length ? [] : ordered;
 }
 function selectedPointMatches(r) { return recInSelection(r); }
-function cityPlural(n) { return n === 1 ? 'город' : n < 5 ? 'города' : 'городов'; }
+function cityPlural(n) { return plural(n, 'город', 'города', 'городов'); }
 function selectedCityLabel() {
   if (!hasCityFilter()) return 'Все города';
   if (selectedCities.length === 1) return selectedCities[0];
@@ -580,8 +582,21 @@ function addBasemap() {
   }
   let gl = null;
   if (typeof L.maplibreGL === 'function' && window.maplibregl) {
-    try { patchGlLayer(); gl =L.maplibreGL({ style: OFM_STYLE, attribution: OSM_ATTR }).addTo(map); }
-    catch (e) { console.warn('MapLibre basemap failed:', e && e.message); gl = null; }
+    try {
+      patchGlLayer();
+      gl = L.maplibreGL({ style: OFM_STYLE, attribution: OSM_ATTR });
+      gl.addTo(map);
+    } catch (e) {
+      // Leaflet подписывает слой на zoomanim ещё до создания WebGL-контекста.
+      // Если инициализация оборвалась, штатный onRemove обращается к пустому
+      // _glMap. Убираем контейнер и даём Leaflet снять подписки слоя.
+      if (gl && map.hasLayer(gl)) {
+        if (!gl._glMap) gl.onRemove = function () { this._container?.remove(); };
+        map.removeLayer(gl);
+      }
+      console.warn('MapLibre basemap failed:', e && e.message);
+      gl = null;
+    }
   }
   if (!gl) { addRasterBasemap(); return; }
 
@@ -678,8 +693,11 @@ let _bzNew = '';                         // только что выбранна
 const BZ_MAX_VERTICES = 20000;           // ≈400 КБ: состояние уходит целиком на каждое сохранение
 const DIST_TIER_NAME = { high: 'Высокий доход', mid: 'Средний доход', low: 'Ниже / растущий' };
 
-// Районы — ташкентские: на картах других стран их не показываем.
-function cityDistricts() { return COUNTRY === 'uz' ? (DATA.districts || []).filter(f => f && f.ru && Array.isArray(f.mp)) : []; }
+// Готовые границы страны дополняют загруженные пользователем зоны.
+function cityDistricts() {
+  if (COUNTRY === 'mn') return COUNTRIES.mn.regions;
+  return COUNTRY === 'uz' ? (DATA.districts || []).filter(f => f && f.ru && Array.isArray(f.mp)) : [];
+}
 function boundColor(c) { return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#12ADC1'; }
 function mpBoxes(mp) {
   return mp.map(poly => ({ poly, ...ringWithBox(poly[0] || []) }))
@@ -693,7 +711,7 @@ function boundZones() {
   if (districtsOn) cityDistricts().forEach(f => out.push({
     key: 'city:' + f.ru, name: f.ru, color: incCol[f.tier] || '#12ADC1', mp: f.mp, pop: f.pop || 0,
     sub: [DIST_TIER_NAME[f.tier],
-      f.pop ? (f.pop / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' тыс. жителей (01.01.2026)' : '',
+      f.pop ? (f.pop / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + (COUNTRY === 'mn' ? ' тыс. жителей (2025 г.)' : ' тыс. жителей (01.01.2026)') : '',
       f.pop ? '≈ ' + fmtPeople(districtSmokers(f.pop)) + ' курильщиков 21+' : ''].filter(Boolean).join(' · '),
   }));
   boundLayers.forEach(l => {
@@ -751,6 +769,7 @@ function fmtArea(m2) {
    Своя зона населения не имеет: оценка по районам, которые она накрывает, —
    доля площади каждого района × его курильщики (точки-пробы внутри зоны). */
 function districtSmokers(pop) {
+  if (COUNTRY === 'mn') return pop * COUNTRIES.mn.adult * SMOKE_AVG;
   const adult = (UZ_STATS['Ташкент'] && UZ_STATS['Ташкент'].adult) || .64;
   return pop * adult * SMOKE_AVG;
 }
@@ -1738,7 +1757,7 @@ function updateLayerLegend() {
   const folded = legendFolded();
   const total = zones.reduce((a, z) => a + zoneArea(z.mp), 0);
   const zoneHtml = !zones.length ? '' :
-    `<div class="legend-sep" role="separator"><span>Районы</span></div>` +
+    `<div class="legend-sep" role="separator"><span>${COUNTRY === 'mn' ? 'Территории' : 'Районы'}</span></div>` +
     zones.map(z => {
       // Под названием — курильщики 21+ (у своей зоны — оценка по районам Ташкента).
       const sm = zoneSmokers(z);
@@ -1750,7 +1769,9 @@ function updateLayerLegend() {
     (zones.length > 1 ? (() => {
       const sms = zones.map(zoneSmokers).filter(Boolean);
       const note = sms.length ? `<span class="legend-note">≈ ${fmtPeople(sms.reduce((a, x) => a + x.n, 0))} курильщиков 21+${sms.length < zones.length ? ' (не по всем)' : ''}</span>` : '';
-      return `<div class="legend-item legend-total"><span class="legend-name${note ? ' legend-name2' : ''}">${note ? `<span class="ln-t">Всего, ${zones.length} ${plural(zones.length, 'район', 'района', 'районов')}</span>${note}` : `Всего, ${zones.length} ${plural(zones.length, 'район', 'района', 'районов')}`}</span><span class="legend-area">${fmtArea(total)}</span></div>`;
+      const unit = COUNTRY === 'mn' ? plural(zones.length, 'зона', 'зоны', 'зон') : plural(zones.length, 'район', 'района', 'районов');
+      const label = `Всего, ${zones.length} ${unit}`;
+      return `<div class="legend-item legend-total"><span class="legend-name${note ? ' legend-name2' : ''}">${note ? `<span class="ln-t">${label}</span>${note}` : label}</span><span class="legend-area">${fmtArea(total)}</span></div>`;
     })() : '');
   el.classList.toggle('folded', folded);
   el.innerHTML = `<button type="button" class="legend-head" aria-expanded="${!folded}" title="${folded ? 'Развернуть легенду' : 'Свернуть легенду'}">
@@ -2149,9 +2170,15 @@ function saveXlsx(wb, filename) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
+function sampleLocation() {
+  const city = CITIES[0];
+  const [lat, lon] = COUNTRIES[COUNTRY].centers[city];
+  return { lat, lon, addr: 'г. ' + city + ', ул. Примерная 1' };
+}
 function downloadLayerTemplate(kind, layer) {
+  const { lat, lon, addr } = sampleLocation();
   const cols = layerTemplateColumns(kind, layer.fields);
-  const sample = cols.map(c => ({ 'Название': 'Пример точки', 'Широта': 41.3111, 'Долгота': 69.2797, 'Значение': 10, 'Адрес': 'г. Ташкент, ул. Примерная 1', 'Часы работы': '09:00–22:00', 'Код': 'TT-0001' }[c] ?? ''));
+  const sample = cols.map(c => ({ 'Название': 'Пример точки', 'Широта': lat, 'Долгота': lon, 'Значение': 10, 'Адрес': addr, 'Часы работы': '09:00–22:00', 'Код': 'TT-0001' }[c] ?? ''));
   ensureSheetLibs().then(() => {
     const ws = XLSX.utils.aoa_to_sheet([cols, sample]);
     ws['!cols'] = cols.map(c => ({ wch: Math.max(12, String(c).length + 4) }));
@@ -2865,7 +2892,9 @@ function bindCityFilter() {
   document.getElementById('city-filter-search')?.addEventListener('input', e => {
     const q = e.target.value.trim().toLocaleLowerCase('ru');
     document.querySelectorAll('#seg-city [data-city-option]:not([data-city-option="__all__"])').forEach(b => {
-      b.hidden = q && !b.dataset.cityOption.toLocaleLowerCase('ru').includes(q);
+      const city = b.dataset.cityOption;
+      const aliases = CITY_STATS[city]?.aliases || '';
+      b.hidden = !(city + ' ' + aliases).toLocaleLowerCase('ru').includes(q);
     });
   });
   document.addEventListener('click', e => {
@@ -3135,7 +3164,7 @@ const UZ_STATS = {
 /* ── COUNTRIES (per-map city config) ─────────────────────────────────────
    Каждая карта привязана к стране: свой список городов (плашка сверху),
    центроиды (cityOf), справочник (вкладка «Город»), доля курящих и валюта
-   зарплаты. UZ — Узбекистан, KG — Кыргызстан. */
+   зарплаты. UZ — Узбекистан, KG — Кыргызстан, MN — Монголия. */
 const UZ_CENTERS = {
   'Ташкент':   [41.311, 69.280], 'Андижан': [40.783, 72.344], 'Бухара': [39.768, 64.421],
   'Самарканд': [39.654, 66.975], 'Коканд':  [40.529, 70.943], 'Фергана': [40.389, 71.783],
@@ -3248,6 +3277,7 @@ const KG_STATS = {
 };
 
 const COUNTRIES = {
+  mn: window.HM_MONGOLIA,
   // frame — рамка страны [[юг, запад], [север, восток]]: «Все города» показывает её.
   uz: { centers: UZ_CENTERS, stats: UZ_STATS, smokeM: 0.194, smokeF: 0.009, wageUnit: 'млн', wageCur: 'сум/мес (янв–июн 2026)', frame: [[37.18, 55.99], [45.59, 73.15]] },
   kg: { centers: KG_CENTERS, stats: KG_STATS, smokeM: 0.328, smokeF: 0.029, wageUnit: 'тыс', wageCur: 'сом/мес (янв–авг 2026)', frame: [[39.17, 69.27], [43.27, 80.30]] },
@@ -3261,17 +3291,25 @@ let COUNTRY = 'uz';
 // Activate a map's country: set city list, centroids, stats, smoking rates,
 // wage units. Called at the start of startApp() once the map is known.
 function applyCountry(mapId) {
-  COUNTRY = mapInfo(mapId).country === 'kg' ? 'kg' : 'uz';
+  COUNTRY = mapInfo(mapId).country;
+  map.setMinZoom(COUNTRY === 'mn' ? 3 : 5);
   bzInvalidate();   // районы Ташкента в «Границах» — только на картах UZ
   const co = COUNTRIES[COUNTRY];
+  if (COUNTRY === 'mn') {
+    districtsOn = true;
+    distOpacity = .06;
+    map.attributionControl.addAttribution('<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener">geoBoundaries</a>');
+  }
   CITY_STATS   = co.stats;
-  SMOKE_M = co.smokeM; SMOKE_F = co.smokeF; SMOKE_AVG = (SMOKE_M + SMOKE_F) / 2;
+  SMOKE_M = co.smokeM; SMOKE_F = co.smokeF;
+  const maleShare = co.maleShare ?? .5;
+  SMOKE_AVG = maleShare * SMOKE_M + (1 - maleShare) * SMOKE_F;
   WAGE_UNIT = co.wageUnit; WAGE_CUR = co.wageCur;
   CITIES = Object.keys(co.centers);
   selectedCities = canonicalCities(selectedCities);
   CC = {};
   CITIES.forEach(c => {
-    const a = (DATA.cig && DATA.cig.recs) ? DATA.cig.recs.filter(s => s.fil === c) : [];
+    const a = (COUNTRY === 'uz' && DATA.cig && DATA.cig.recs) ? DATA.cig.recs.filter(s => s.fil === c) : [];
     CC[c] = a.length
       ? [a.reduce((x, s) => x + s.lat, 0) / a.length, a.reduce((x, s) => x + s.lon, 0) / a.length]
       : co.centers[c];
@@ -3290,11 +3328,11 @@ function selectedStats() {
   return {
     pop, adult, wage,
     region: 'сводно по выбранным городам',
-    popNote: `агрегация: ${rows.length} города`,
+    popNote: `${rows.length} ${cityPlural(rows.length)}${COUNTRY === 'mn' ? ', 2025 г.' : ''}`,
     tags: [
       `В выборке: ${names}`,
       `Суммарное население выбранных городов — ${Math.round(pop).toLocaleString('ru-RU')}`,
-      `Средняя региональная зарплата по выборке — ${wage.toFixed(2).replace('.', ',')} млн сум/мес`,
+      `Средняя региональная зарплата по выборке — ${wage.toFixed(2).replace('.', ',')} ${WAGE_UNIT} ${WAGE_CUR}`,
     ],
   };
 }
@@ -3321,7 +3359,7 @@ function renderCityInfo() {
   if (s) {
     const adults  = s.pop * s.adult;
     const smokers = adults * SMOKE_AVG;
-    const smMen   = adults * 0.5 * SMOKE_M;
+    const smMen   = adults * (COUNTRIES[COUNTRY].maleShare ?? .5) * SMOKE_M;
     html += `
     <div class="ci-card">
       <div class="ci-head">
@@ -3332,13 +3370,13 @@ function renderCityInfo() {
       </div>
       <div class="ci-pop">
         <div class="v">${fmt(s.pop)}</div>
-        <div class="l">население города · ${esc(s.popNote)}</div>
+        <div class="l">${selectedCities.length === 1 ? 'Население города' : 'Население'} · ${esc(s.popNote)}</div>
       </div>
       <div class="ci-grid">
         <div class="ci-tile"><div class="v">${fmt(adults)}</div><div class="l">население 21+ (оценка)</div></div>
-        <div class="ci-tile hot"><div class="v">≈ ${fmt(smokers)}</div><div class="l">курильщиков 21+ — потенциальная аудитория</div></div>
+        <div class="ci-tile hot"><div class="v">≈ ${fmt(smokers)}</div><div class="l">курильщиков 21+ (оценка)</div></div>
         <div class="ci-tile"><div class="v">${s.wage.toFixed(2).replace('.', ',')} ${WAGE_UNIT}</div><div class="l">средняя зарплата, ${WAGE_CUR}</div></div>
-        <div class="ci-tile"><div class="v">${fmt(smMen)}</div><div class="l">курящих мужчин 21+ — ядро ЦА (${(SMOKE_M * 100).toFixed(1).replace('.', ',')}%)</div></div>
+        <div class="ci-tile"><div class="v">${fmt(smMen)}</div><div class="l">курящих мужчин 21+ (оценка по доле ${(SMOKE_M * 100).toFixed(1).replace('.', ',')}%)</div></div>
       </div>
     </div>`;
   } else {
@@ -3354,19 +3392,24 @@ function renderCityInfo() {
   html += `
   <div class="ci-card">
     <div class="ci-sec">На карте сейчас</div>
+    <div class="ci-row"><span>Наших точек</span><b>${fmt(ownN)}</b></div>
     <div class="ci-row"><span>Курильщиков на 1 нашу точку</span><b>${s && ownN ? '≈ ' + fmt(s.pop * s.adult * SMOKE_AVG / ownN) : '—'}</b></div>
   </div>`;
 
   if (s) {
     html += `
     <div class="ci-card">
-      <div class="ci-sec">Выводы для бизнеса</div>
+      <div class="ci-sec">${COUNTRY === 'mn' ? 'О территории' : 'Выводы для бизнеса'}</div>
       ${s.tags.map(t => `<div class="ci-tag"><span class="ci-dot"></span><span>${t}</span></div>`).join('')}
     </div>`;
   }
 
   const mPct = (SMOKE_M * 100).toFixed(1).replace('.', ','), fPct = (SMOKE_F * 100).toFixed(1).replace('.', ',');
-  html += COUNTRY === 'kg'
+  html += COUNTRY === 'mn'
+    ? `<div class="ci-note">НСО Монголии (1212.mn) · постоянное население за 2025 год, средняя зарплата по региону за III квартал 2026 года.
+      Число жителей 21+ оценено по возрастной структуре страны. Число курящих 21+ рассчитано по долям курящих
+      в Монголии среди лиц 15+ (ВОЗ, 2025 г., мужчины ${mPct}%, женщины ${fPct}%). Это модельная оценка для города.</div>`
+    : COUNTRY === 'kg'
     ? `<div class="ci-note">Источники: Нацстатком КР (stat.gov.kg) — население: Бишкек и Ош на
       01.01.2026, остальные города — последние городские оценки 2025 г. (дата под цифрой);
       средняя зарплата по регионам за январь–август 2026. ВОЗ — доля курящих среди
@@ -4107,22 +4150,23 @@ function buildBoundsUI() {
     </div>`;
   const allSel = keys => keys.length && keys.every(k => sel.has(k));
   const pickAll = (id, keys) => keys.length ? `<button type="button" class="lc-link" data-bzall="${esc(id)}">${allSel(keys) ? 'Снять выбор' : 'Выбрать все'}</button>` : '<span></span>';
-  let html = `<div class="bz-head"><span>Клик по району или зоне на карте — выбрать, можно несколько. Выбранные видны в легенде с площадью.</span></div>`;
+  let html = `<div class="bz-head"><span>Нажмите на одну или несколько территорий. Их площадь появится в легенде карты.</span></div>`;
 
   if (dists.length) {
     const keys = dists.map(f => 'city:' + f.ru);
+    const districtTitle = COUNTRY === 'mn' ? 'Аймаки и Улан-Батор' : 'Районы Ташкента';
     const open = _bzOpen.has('city');
     const nSel = keys.filter(k => sel.has(k)).length;
     html += `
     <div class="lc bz-layer${open ? ' open' : ''}${districtsOn ? '' : ' off'}" data-bzid="city">
       <div class="lc-row">
         <span class="lc-sw bz-sw-city" aria-hidden="true" style="background:linear-gradient(135deg, ${incCol.high}, ${incCol.mid} 50%, ${incCol.low})"></span>
-        <div class="lc-name"><span class="lc-t">Районы Ташкента</span></div>
-        <div class="cbx sm${districtsOn ? ' on' : ''}" data-bzvis="city" role="switch" tabindex="0" aria-checked="${districtsOn}" aria-label="Показывать районы Ташкента"></div>
+        <div class="lc-name"><span class="lc-t">${districtTitle}</span></div>
+        <div class="cbx sm${districtsOn ? ' on' : ''}" data-bzvis="city" role="switch" tabindex="0" aria-checked="${districtsOn}" aria-label="Показывать слой «${districtTitle}»"></div>
       </div>
       <div class="lc-sub">
-        <span class="lc-n" data-bzmore="city">${dists.length} ${plural(dists.length, 'район', 'района', 'районов')}${nSel ? ` · выбрано ${nSel}` : ''}</span>
-        <div class="lc-tools"><button type="button" class="lc-ic lc-more" data-bzmore="city" title="Список районов" aria-label="Список районов" aria-expanded="${open}">${uiIcon('chevron')}</button></div>
+        <span class="lc-n" data-bzmore="city">${COUNTRY === 'mn' ? '21 аймак и столица' : dists.length + ' ' + plural(dists.length, 'район', 'района', 'районов')}${nSel ? ` · выбрано ${nSel}` : ''}</span>
+        <div class="lc-tools"><button type="button" class="lc-ic lc-more" data-bzmore="city" title="Список территорий" aria-label="Список территорий" aria-expanded="${open}">${uiIcon('chevron')}</button></div>
       </div>
       <div class="lc-body">
         <div class="bz-zones">${dists.map(f => zoneRow('city:' + f.ru, f.ru, incCol[f.tier] || '#12ADC1', '')).join('')}</div>
@@ -6912,7 +6956,7 @@ async function fetchFromServer() {
     const data = await fetchStateManifest();
     clearTimeout(wakeHint);
     if (!data) {
-      setSyncBadge('ok', 'Нет данных на сервере');
+      setSyncBadge('ok', 'Карта пока пустая');
       return null;
     }
     await cacheStateMeta(data);
@@ -7032,20 +7076,21 @@ function wireEvents() {
 
   // Template downloads — one generator for both upload flows, so the sample
   // files always match what the corresponding parser expects.
+  const { lat, lon, addr } = sampleLocation();
   const TEMPLATES = {
     heat: {
       // Третья строка показывает, что value можно писать процентом.
       // code / addr необязательны — попадают в карточку точки и в выгрузки.
       rows: [['name', 'lat', 'lon', 'value', 'code', 'addr'],
-             ['Пример ТТ', 41.311100, 69.279700, 12.5, 'TT-0001', 'г.Ташкент, ул. Пример 1'],
-             ['Пример ТТ 2', 41.299000, 69.240000, 8, 'TT-0002', ''],
-             ['Пример в процентах', 41.290000, 69.230000, '0,356%', '', '']],
+             ['Пример ТТ', lat, lon, 12.5, 'TT-0001', addr],
+             ['Пример ТТ 2', lat - .012, lon - .018, 8, 'TT-0002', ''],
+             ['Пример в процентах', lat - .021, lon - .024, '0,356%', '', '']],
       cols: [22, 12, 12, 14, 12, 30], file: 'shablon_sloy_heatmap.xlsx',
     },
     cpt: {
       rows: [['name', 'lat', 'lon', 'addr', 'hours', 'code'],
-             ['Пример точки', 41.311100, 69.279700, 'г.Ташкент, ул. Пример 1', '10:00-22:00', 'A-01'],
-             ['Пример точки 2', 41.299000, 69.240000, 'г.Ташкент, ул. Пример 2', '', '']],
+             ['Пример точки', lat, lon, addr, '10:00-22:00', 'A-01'],
+             ['Пример точки 2', lat - .012, lon - .018, addr.slice(0, -1) + '2', '', '']],
       cols: [22, 12, 12, 30, 14, 8], file: 'shablon_nashi_tochki.xlsx',
     },
   };
@@ -7201,14 +7246,14 @@ function wireEvents() {
 /* ── ROLE UI ─────────────────────────────────────────────────────────── */
 /* ── КАРТЫ: реестр, переключение, управление ─────────────────────────────
    Список карт отдаёт сервер (`GET /maps`) — уже отфильтрованный по правам.
-   Если сервер старый и маршрута нет, работаем с тремя исходными картами,
-   как раньше. */
+   Резервные названия нужны только для отображения, права они не дают. */
 const BUILTIN_MAPS = [
   { id: 'comdep', name: 'Com Dep', desc: 'Карта коммерческого отдела', icon: '🗂', country: 'uz', viewers: ['comdep'], base: true },
   { id: 'other', name: 'Другая', desc: 'Карта второго отдела', icon: '🗺', country: 'uz', viewers: ['other'], base: true },
   { id: 'kg', name: 'Кыргызстан', desc: 'Карта по городам Кыргызстана', icon: '🇰🇬', country: 'kg', viewers: ['kg'], base: true },
+  { id: 'mn', name: 'Монголия', desc: 'Города и аймаки Монголии', icon: '🇲🇳', country: 'mn', viewers: [], base: true },
 ];
-let MAP_LIST = BUILTIN_MAPS.slice();
+let MAP_LIST = [];
 
 function mapInfo(id) {
   return MAP_LIST.find(m => m.id === id) || BUILTIN_MAPS.find(m => m.id === id)
@@ -7223,8 +7268,9 @@ async function fetchMaps() {
       if (j && Array.isArray(j.maps)) { MAP_LIST = j.maps; return MAP_LIST; }
     }
   } catch (e) { console.warn('Maps list unavailable:', e.message); }
-  MAP_LIST = BUILTIN_MAPS.filter(m => isAdmin() || m.id === currentRole);
-  return MAP_LIST;
+  // Недоступный реестр не даёт права даже на старую карту отдела.
+  MAP_LIST = [];
+  return null;
 }
 
 function showRoleBadge() {
@@ -7244,9 +7290,8 @@ function showRoleBadge() {
   if (sw) {
     document.getElementById('map-switch-icon').innerHTML = mapIconHtml(m.icon, 14);
     document.getElementById('map-switch-name').textContent = m.name;
-    sw.classList.toggle('single', !many);
-    sw.disabled = !many;
-    sw.title = many ? 'Переключить карту' : m.name;
+    sw.title = 'Выбрать страну или карту';
+    sw.setAttribute('aria-label', m.name + ' · ' + sw.title);
   }
 }
 
@@ -7263,12 +7308,12 @@ async function flushSaves() {
 
 async function switchMap(id) {
   closeMapMenu();
-  if (!id || id === currentMap) return;
-  const target = mapInfo(id);
-  toast(`Открываем «${target.name}»…`, 'info', 4000);
+  if (id === currentMap) return;
+  if (id) toast(`Открываем «${mapInfo(id).name}»…`, 'info', 4000);
   const saved = await flushSaves();
   if (!saved && !confirm('Последние правки этой карты не дошли до сервера. Всё равно переключиться?')) return;
-  sessionStorage.setItem('hm_map', id);
+  if (id) sessionStorage.setItem('hm_map', id);
+  else sessionStorage.removeItem('hm_map');
   location.reload();   // чистый старт: у каждой карты свои слои, города и кэш
 }
 
@@ -7288,14 +7333,17 @@ function openMapMenu(anchor, focusItem = true) {
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) closeMapMenu(); });
   }
-  menu.innerHTML = `<div class="map-menu-head">Карты</div>` + MAP_LIST.map(m => `
+  const countryMaps = MAP_LIST.filter(m => m.country === COUNTRY);
+  menu.innerHTML = `<div class="map-menu-head">${MAP_COUNTRY_NAMES[COUNTRY]}</div>` + countryMaps.map(m => `
     <button type="button" class="map-menu-item${m.id === currentMap ? ' on' : ''}" role="menuitem" data-mapgo="${esc(m.id)}">
       <span class="mm-ic">${mapIconHtml(m.icon)}</span>
       <span class="mm-body"><b>${esc(m.name)}</b>${m.desc ? `<small>${esc(m.desc)}</small>` : ''}</span>
       ${m.id === currentMap ? '<span class="mm-cur">открыта</span>' : ''}
     </button>`).join('') +
+    '<button type="button" class="map-menu-new" data-countries>Выбрать страну</button>' +
     (isAdmin() ? `<button type="button" class="map-menu-new" data-mapnew="1">＋ Новая карта · управление</button>` : '');
   menu.querySelectorAll('[data-mapgo]').forEach(b => b.addEventListener('click', () => switchMap(b.dataset.mapgo)));
+  menu.querySelector('[data-countries]').onclick = () => switchMap(null);
   const nb = menu.querySelector('[data-mapnew]');
   if (nb) nb.addEventListener('click', () => { closeMapMenu(); openAdminPage('maps'); });
   menu.hidden = false;
@@ -7316,7 +7364,7 @@ async function toggleMapMenu(anchor, focusItem = true) {
   if (menu && !menu.hidden) { closeMapMenu(); return; }
   await fetchMaps();          // свежий список: карту могли только что создать
   showRoleBadge();
-  if (MAP_LIST.length > 1 || isAdmin()) openMapMenu(anchor, focusItem);
+  openMapMenu(anchor, focusItem);
 }
 function wireMapSwitch() {
   const sw = document.getElementById('map-switch');
@@ -7616,7 +7664,7 @@ function applyViewerDefaults() {
   _soloKey = null; _preSolo = null; _cptSoloId = null; _cptPrevVisible = null;
   addrSrcKeys = []; addrRefKeys = []; rtExclKeys = [];
   rtRadius = 1000; rtRadiusOp = 'lte'; rtExclRadius = 150; rtExclOp = 'lt';
-  districtsOn = COUNTRY === 'uz';
+  districtsOn = COUNTRY === 'uz' || COUNTRY === 'mn';
   distOpacity = .04;
   boundSel = [];
   attachOwnBounds();
@@ -7667,13 +7715,14 @@ async function startApp() {
     applyCountry(currentMap);
     return window.startExpansion({ map, centers: UZ_CENTERS, stats: UZ_STATS, hav,
       smokeM: SMOKE_M, smokeF: SMOKE_F,
-      id: currentMap, admin: isAdmin(), upload: can('layers'), multiple: MAP_LIST.length > 1,
+      id: currentMap, admin: isAdmin(), upload: can('layers'), multiple: true,
       request: (path, options) => authFetch(SERVER_URL + path, options), key: SERVER_KEY });
   }
   const serverStatePromise = fetchFromServer();
   const cachedStatePromise = readCachedStateMeta();
   try {
-    await ensureData();
+    // Базовая выгрузка и районы Ташкента нужны только в Узбекистане.
+    if (mapInfo(currentMap).country === 'uz') await ensureData();
   } catch (e) {
     if (e.message !== 'AUTH_REQUIRED') toast('Не удалось загрузить базу данных', 'err', 5000);
     console.warn('Could not load authenticated dataset:', e.message);
@@ -7701,6 +7750,7 @@ async function startApp() {
     applyViewerDefaults();
     attachSharedLayers(); loadSharedLayers();
     renderCurrentState();
+    fitInitialBounds();
   }
   wireEvents();
   wireTips();
@@ -7769,33 +7819,75 @@ async function startApp() {
     stepMap.style.display = 'none';
     if (document.activeElement === document.body) document.getElementById('auth-user').focus();
   };
-  // Карточки выбора строятся из реестра — там только карты, доступные роли.
-  const renderMapCards = () => {
-    const box = document.getElementById('map-cards');
-    if (!box) return;
-    box.innerHTML = MAP_LIST.map(m => `
-      <button class="mode-card map-card" data-map="${esc(m.id)}">
-        <div class="mode-icon">${mapIconHtml(m.icon, 24)}</div>
-        <div class="mode-body">
-          <div class="mode-name">${esc(m.name)}</div>
-          <div class="mode-desc">${esc(m.desc || (m.country === 'kg' ? 'Кыргызстан' : 'Узбекистан'))}</div>
-        </div>
-      </button>`).join('') || '<div class="mode-desc">Для этого логина нет доступных карт — напишите владельцу.</div>';
-    box.querySelectorAll('.map-card').forEach(card => card.addEventListener('click', () => enterMap(card.dataset.map)));
-  };
-  const showMapStep = async () => {
+  const box = document.getElementById('map-cards');
+  const title = document.getElementById('picker-title');
+  const sub = document.getElementById('picker-sub');
+  const back = document.getElementById('picker-back');
+  const mapsIn = country => MAP_LIST.filter(m => m.country === country);
+
+  function renderCountries(focusCountry) {
+    title.textContent = 'Выберите страну';
+    const allOpen = Object.keys(MAP_COUNTRY_NAMES).every(code => mapsIn(code).length);
+    sub.textContent = allOpen ? 'Откройте карту или выберите отдел.' : 'Доступ к закрытым странам выдаёт администратор.';
+    back.innerHTML = uiIcon('back', 17) + 'Сменить учётку';
+    back.onclick = () => logoutBtn.click();
+    box.innerHTML = Object.entries(MAP_COUNTRY_NAMES).map(([code, name]) => {
+      const n = mapsIn(code).length;
+      return `<button type="button" class="mode-card map-card country-card" data-country="${code}" ${n ? '' : 'disabled'}>
+        <span class="mode-icon"><svg viewBox="0 0 64 44" aria-hidden="true"><use href="country-shapes.svg#${code}"/></svg></span>
+        <span class="mode-body"><span class="mode-name">${name}</span>
+          <span class="mode-desc">${n ? n + ' ' + plural(n, 'карта', 'карты', 'карт') : 'Нет доступа'}</span>
+        </span>${uiIcon(n ? 'forward' : 'lock', 19)}
+      </button>`;
+    }).join('');
+    box.querySelectorAll('[data-country]:enabled').forEach(btn => {
+      btn.onclick = () => {
+        const code = btn.dataset.country, maps = mapsIn(code);
+        if (maps.length === 1) enterMap(maps[0].id);
+        else if (maps.length) renderMapCards(code, maps);
+      };
+    });
+    if (focusCountry) box.querySelector(`[data-country="${focusCountry}"]`).focus();
+    else title.focus({ preventScroll: true });
+  }
+  function renderMapCards(code, maps) {
+    title.textContent = MAP_COUNTRY_NAMES[code];
+    sub.textContent = 'Выберите карту для работы';
+    back.innerHTML = uiIcon('back', 17) + 'Все страны';
+    back.onclick = () => renderCountries(code);
+    box.innerHTML = maps.map(m => `
+      <button type="button" class="mode-card map-card" data-map="${esc(m.id)}">
+        <span class="mode-icon">${mapIconHtml(m.icon, 24)}</span>
+        <span class="mode-body">
+          <span class="mode-name">${esc(m.name)}</span>
+          ${m.desc ? `<span class="mode-desc">${esc(m.desc)}</span>` : ''}
+        </span>${uiIcon('forward', 18)}
+      </button>`).join('');
+    box.querySelectorAll('[data-map]').forEach(card => { card.onclick = () => enterMap(card.dataset.map); });
+    box.scrollTop = 0;
+    title.focus({ preventScroll: true });
+  }
+  stepMap.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && box.querySelector('[data-map]')) back.click();
+  });
+  const showMapStep = async (knownMaps) => {
     stepLogin.style.display = 'none';
     stepMap.style.display = '';
-    const box = document.getElementById('map-cards');
-    if (box) box.innerHTML = '<div class="mode-desc">Загружаем список карт…</div>';
-    await fetchMaps();
+    box.replaceChildren();
+    sub.textContent = 'Проверяем доступ…';
+    back.hidden = true;
+    const maps = knownMaps === undefined ? await fetchMaps() : knownMaps;
+    back.hidden = false;
+    if (!maps) {
+      sub.textContent = 'Не удалось проверить доступ к картам.';
+      back.textContent = 'Повторить';
+      back.onclick = () => showMapStep();
+      return;
+    }
     const want = _urlMap;
     _urlMap = '';
-    if (want && MAP_LIST.some(m => m.id === want)) { enterMap(want); return; }
-    // Единственная доступная карта — открываем сразу, выбирать нечего.
-    if (!isAdmin() && MAP_LIST.length === 1) { enterMap(MAP_LIST[0].id); return; }
-    renderMapCards();
-    if (document.activeElement === document.body) box?.querySelector('.map-card')?.focus({ preventScroll: true });
+    if (want && maps.some(m => m.id === want)) { enterMap(want); return; }
+    renderCountries();
   };
   const enterMap = m => {
     currentMap = m;
@@ -7822,10 +7914,16 @@ async function startApp() {
       currentUser = me.username;
       currentRole = me.role;
       currentMap = sessionStorage.getItem('hm_map') || null;
-      await fetchMaps();
-      if (currentMap && !MAP_LIST.some(m => m.id === currentMap)) currentMap = null;
       sessionStorage.setItem('hm_role', currentRole);
-      if (currentMap) { unlock(); startApp(); } else showMapStep();
+      const maps = await fetchMaps();
+      if (currentMap && maps?.some(m => m.id === currentMap)) {
+        unlock();
+        startApp();
+      } else {
+        currentMap = null;
+        sessionStorage.removeItem('hm_map');
+        showMapStep(maps);
+      }
     } catch (e) {
       currentUser = null;
       currentRole = null;

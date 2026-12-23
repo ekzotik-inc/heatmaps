@@ -24,13 +24,30 @@ test('maps', async t => {
   const remove = async body => { const r = await boss.post('/maps/delete', body); return [r.status, await r.json()]; };
   const mapsOf = async who => (await (await who.get('/maps')).json()).maps;
 
-  await t.test('admin sees the three base maps with storage stats; a role sees only its own', async () => {
+  await t.test('admin sees the four base maps with storage stats; a role sees only its own', async () => {
     const all = await mapsOf(boss);
-    assert.deepEqual(all.map(m => m.id), ['comdep', 'other', 'kg']);
+    assert.deepEqual(all.map(m => m.id), ['comdep', 'other', 'kg', 'mn']);
     assert.ok(all.every(m => m.base && m.stats && m.stats.bytes === 0));
     const mine = await mapsOf(com);
     assert.deepEqual(mine.map(m => m.id), ['comdep']);
     assert.equal(mine[0].stats, undefined);
+  });
+
+  await t.test('country access is enforced per map and revocable within a session', async () => {
+    const assign = maps => boss.post('/auth/maps', { username: 'com', maps });
+    const [, extra] = await create({ name: 'Улан-Батор', country: 'mn' });
+    assert.equal(extra.map.country, 'mn');
+    assert.equal((await com.get('/state?map=mn')).status, 403);
+    assert.equal((await assign(['mn'])).status, 200);
+    assert.deepEqual((await mapsOf(com)).map(m => m.id), ['mn']);
+    assert.equal((await com.get('/state?map=mn')).status, 200);
+    for (const url of ['/state?map=' + extra.map.id, '/state?map=comdep', '/data', '/data/meta', '/state/meta?map=kg']) {
+      assert.equal((await com.get(url)).status, 403, url);
+    }
+    assert.equal((await assign(null)).status, 200);
+    assert.equal((await com.get('/state/meta?map=mn')).status, 403);
+    assert.equal((await com.get('/state?map=comdep')).status, 200);
+    assert.equal((await remove({ id: extra.map.id, confirm: extra.map.name }))[0], 200);
   });
 
   let photoId;
@@ -161,7 +178,7 @@ test('legacy registry entries are filled in at load', async () => {
     const boss = await signIn(srv, 'boss', USERS.boss.password);
     const maps = (await (await boss.get('/maps')).json()).maps;
     const by = id => maps.find(m => m.id === id);
-    assert.deepEqual(maps.map(m => m.id), ['comdep', 'other', 'kg', 'mold', 'mfull']);
+    assert.deepEqual(maps.map(m => m.id), ['comdep', 'other', 'kg', 'mn', 'mold', 'mfull']);
     const { stats, ...old } = by('mold');
     assert.deepEqual(old, { id: 'mold', name: 'Старая', desc: '', icon: '🗺', country: 'uz', viewers: [], base: false, createdAt: '' });
     assert.equal(by('mfull').country, 'kg');

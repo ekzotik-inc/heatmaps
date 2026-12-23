@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.1/maplibre-gl.css"/>
-  <link rel="stylesheet" href="style.css?v=20261223c"/>
+  <link rel="stylesheet" href="style.css?v=20261224a"/>
 </head>
 <body>
 
@@ -101,39 +101,10 @@
     <div class="auth-footer">Аналитика торговых точек</div>
   </div>
   <div class="auth-card auth-card-mode" id="auth-step-map" style="display:none">
-    <div class="auth-logo">
-      <div class="mk"></div>
-      <div class="auth-logo-text">
-        <h2>Тепловая карта</h2>
-        <p>Выберите карту</p>
-      </div>
-    </div>
-    <h1 class="auth-title">Какую карту открыть?</h1>
-    <p class="auth-sub">У каждого отдела своя независимая карта</p>
-    <div class="mode-cards" id="map-cards">
-      <button class="mode-card map-card" data-map="comdep">
-        <div class="mode-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></div>
-        <div class="mode-body">
-          <div class="mode-name">Com Dep</div>
-          <div class="mode-desc">Карта коммерческого отдела</div>
-        </div>
-      </button>
-      <button class="mode-card map-card" data-map="other">
-        <div class="mode-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg></div>
-        <div class="mode-body">
-          <div class="mode-name">Другая</div>
-          <div class="mode-desc">Карта второго отдела</div>
-        </div>
-      </button>
-      <button class="mode-card map-card" data-map="kg">
-        <div class="mode-icon">🇰🇬</div>
-        <div class="mode-body">
-          <div class="mode-name">Кыргызстан</div>
-          <div class="mode-desc">Карта по городам Кыргызстана</div>
-        </div>
-      </button>
-    </div>
-    <div class="auth-footer">Аналитика торговых точек · 2025</div>
+    <h1 class="auth-title" id="picker-title" tabindex="-1">Выберите страну</h1>
+    <p class="auth-sub" id="picker-sub"></p>
+    <div class="mode-cards" id="map-cards" aria-labelledby="picker-title"></div>
+    <button type="button" id="picker-back"></button>
   </div>
 </div>
 
@@ -639,7 +610,8 @@
 <!-- Границы районов Ташкента (OSM) и их население (Нацкомстат, 01.01.2026) -->
 <script src="district-bounds.js?v=20261027a"></script>
 <!-- Общие помощники карты и страницы «Админ» (admin.html) -->
-<script src="common.js?v=20261216b"></script>
+<script src="mongolia.js?v=20261224a"></script>
+<script src="common.js?v=20261224a"></script>
 <script src="expansion.js?v=20261223c"></script>
 <!-- PapaParse + XLSX (~900 KB) are loaded on demand (ensureSheetLibs) only when
      a file is uploaded or exported — not at initial page load. -->
@@ -665,7 +637,7 @@
 (function bootApp() {
   var msg = document.getElementById('boot-msg');
   var s = document.createElement('script');
-  s.src = 'app.js?v=20261223c'; // bump to bust cache when app.js changes
+  s.src = 'app.js?v=20261224a'; // bump to bust cache when app.js changes
   s.onload = function () {
     var b = document.getElementById('boot-overlay');
     if (b) b.remove();

@@ -278,3 +278,10 @@ button.a-row:hover { border-color: var(--acc-d); box-shadow: var(--shadow-card);
   .a-selbar { background:var(--card2);color:var(--ink); }
   .a-selbar .a-btn { background:var(--acc-d); }
 }
+
+.a-country .a-check { line-height: 1.35; overflow-wrap: anywhere; }
+.a-country .a-check input { flex-shrink: 0; }
+.a-country .a-country-head { font-weight: 650; min-height: 40px; }
+.a-country .a-country-head:has(:indeterminate) { border-color: var(--acc); }
+.a-country-head small { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--mut); }
+.a-country .a-checks { margin: 6px 0 0 16px; }

@@ -3,7 +3,7 @@
    в записи слоёв. Подключается раньше app.js / admin.js. Правишь файл —
    подними его ?v= в обоих HTML. */
 /* exported UI_ICONS, capFirst, esc, plural, uiIcon, toCustomPtRecs, mergeFields, toast,
-   LAYER_PALETTE, ensureSheetLibs, parseSheet, toRecs, slimRecs, MAP_ICONS, mapIconHtml, sharedOnMap, fmtBytes */
+   LAYER_PALETTE, ensureSheetLibs, parseSheet, toRecs, slimRecs, MAP_COUNTRY_NAMES, MAP_ICONS, mapIconHtml, sharedOnMap, fmtBytes */
 /* global cityOf */
 'use strict';
 
@@ -28,6 +28,9 @@ function plural(n, one, few, many) {
 }
 /* ── ИКОНКИ ИНТЕРФЕЙСА (Lucide, ISC) ─────────────────────────────────── */
 const UI_ICONS = {
+  lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/>',
+  forward: '<path d="m9 18 6-6-6-6"/>',
+  back: '<path d="M19 12H5m7-7-7 7 7 7"/>',
   pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
   upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
@@ -251,7 +254,8 @@ function isExpansionMap(m) {
   return !m.base && m.country === 'uz' && m.icon === 'dist';
 }
 
-const MAP_ICONS = ['🗺', '🗂', '🏙', '🏪', '📦', '🚚', '⭐', '🎯', '🇺🇿', '🇰🇬'];
+const MAP_COUNTRY_NAMES = { uz: 'Узбекистан', kg: 'Кыргызстан', mn: 'Монголия' };
+const MAP_ICONS = ['🗺', '🗂', '🏙', '🏪', '📦', '🚚', '⭐', '🎯', '🇺🇿', '🇰🇬', '🇲🇳'];
 /* Значок карты хранится как раньше — строкой-эмодзи из MAP_ICONS (реестр на
    сервере не меняется), а рисуется SVG-иконкой Lucide: эмодзи в интерфейсе
    выглядят по-разному на каждой системе (чек-лист ui-ux-pro-max: «No emojis
@@ -266,7 +270,7 @@ const MAP_ICON_SVG = {
   '⭐': '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>',
   '🎯': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
 };
-const MAP_ICON_FLAG = { '🇺🇿': 'UZ', '🇰🇬': 'KG' };
+const MAP_ICON_FLAG = { '🇺🇿': 'UZ', '🇰🇬': 'KG', '🇲🇳': 'MN' };
 function mapIconHtml(ic, size = 18) {
   if (MAP_ICON_FLAG[ic]) return `<span class="map-flag" aria-hidden="true">${MAP_ICON_FLAG[ic]}</span>`;
   const d = MAP_ICON_SVG[ic === 'dist' ? '🚚' : ic] || MAP_ICON_SVG['🗺'];
