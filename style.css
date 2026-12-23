@@ -2411,9 +2411,6 @@ button, input, select, textarea, optgroup, option, kbd, code, pre,
 .bz-status { margin-top: 8px; font-size: 11.5px; color: var(--mut); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .leaflet-tooltip.tt .tt-hint { font-size: 10.5px; color: var(--dim); }
 
-/* Выбранная зона: свечение её цвета, яркая линия и светлый блик по центру. */
-#map path.bz-glow { filter: url(#bz-glow); animation: bz-breathe 2.8s ease-in-out infinite; }
-#map path.bz-core { stroke-dasharray: none; }
 #map path.bz-new { stroke-dasharray: 1; stroke-dashoffset: 1; animation: bz-draw .9s var(--ease) forwards; }
 @keyframes bz-breathe { 0%, 100% { stroke-opacity: .55; } 50% { stroke-opacity: .95; } }
 @keyframes bz-draw { to { stroke-dashoffset: 0; } }
@@ -2447,7 +2444,7 @@ button, input, select, textarea, optgroup, option, kbd, code, pre,
   .bdraw-t { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #map path.bz-glow, #map path.bz-first { animation: none; }
+  #map path.bz-first { animation: none; }
   #map path.bz-new { animation: none; stroke-dashoffset: 0; }
 }
 
@@ -2583,27 +2580,6 @@ small, .vt-txt small { font-size: 11px; }
 .spot-ctl .style-row label { white-space: nowrap; }
 .heat-style { flex: 0 1 200px; }
 .zone-svg { pointer-events: none; overflow: visible; }
-
-/* Шкалы интенсивности зон — над легендой, тем же стеклом */
-.zone-scales {
-  position: absolute; z-index: 1100; left: calc(var(--side-w) + 42px);
-  bottom: calc(28px + var(--legend-h, 0px) + 10px);
-  display: flex; flex-direction: column; gap: 12px; width: 220px; padding: 11px 13px 10px;
-  background: var(--glass, rgba(255,255,255,.88)); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 0 0 1px var(--line2), var(--shadow-sm);
-}
-.zone-scales[hidden] { display: none; }
-#app.side-hidden .zone-scales { left: 28px; }
-.zs-ends { display: flex; justify-content: space-between; font: 600 11.5px "Inter"; margin-bottom: 5px; }
-.zs-bar { display: block; height: 8px; border-radius: 100px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
-.zs-name { display: flex; align-items: center; gap: 6px; margin-top: 6px; min-width: 0; font: 500 11.5px "Inter"; color: var(--ink); }
-.zs-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zs-t::first-letter { text-transform: uppercase; }
-.zs-name .tip-icon { flex: 0 0 auto; }
-@media (max-width: 780px) {
-  /* легенда на телефоне скрыта — шкалы прижаты к низу карты */
-  .zone-scales { left: 24px; bottom: 130px; width: 180px; padding: 9px 11px; gap: 10px; }
-}
 
 /* Расстояние в адресной программе: число без ограничений + единица */
 .dist-ctl {
@@ -3097,3 +3073,59 @@ small, .vt-txt small { font-size: 11px; }
   #map-cards .map-card > svg { transition: transform .18s ease; }
   #map-cards .map-card:enabled:hover > svg { transform: translateX(3px); }
 }
+
+/* Desktop map symbols share a light keyline on the street map. */
+.point-dot, .point-cluster > span {
+  display: grid; width: 100%; height: 100%; border-radius: 50%; box-sizing: border-box;
+  border: 1.6px solid white; box-shadow: 0 1px 3px #142c4933;
+}
+.map-single .pt-marker-wrap { width: 100%; height: 100%; }
+.map-single .pt-marker-wrap .pin2 { filter: drop-shadow(0 1px 1px #142c4933); }
+.point-cluster > span { padding: 3px; box-shadow: 0 2px 6px #0b294333; }
+.point-cluster b {
+  border-radius: 50%; display: grid; place-items: center; background: #102e46;
+  color: white; font: 700 12px/1 Inter, sans-serif; font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-single, .point-cluster, .zone-svg { transition: opacity .14s ease; }
+  .map-single .pt-marker-wrap, .point-cluster > span { transition: transform .16s ease; }
+  .map-single:is(:hover,:focus-visible) .pt-marker-wrap { transform: scale(1.23); }
+  .point-cluster:is(:hover,:focus-visible) > span { transform: scale(1.09); }
+}
+#map .map-muted { opacity: .15 !important; }
+#map .map-excluded { display: none !important; }
+.point-list { display: grid; min-width: 195px; }
+.point-list button {
+  display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 8px;
+  color: var(--ink); font: 600 13px Inter, sans-serif; background: none; border: none; border-radius: 8px; cursor: pointer;
+}
+.point-list button:hover { background: var(--card2); }
+.point-list i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.point-list small { display: block; color: var(--mut); margin-top: 3px; font-weight: 500; }
+
+#layer-legend {
+  background: rgba(15,39,60,.96); border: 1px solid #ffffff26; border-radius: 17px;
+  box-shadow: 0 5px 20px #10283d21; width: 254px; bottom: 46px;
+}
+#layer-legend.folded { width: 190px; }
+#layer-legend .legend-head { padding: 14px 16px 12px; color: #c1d6e6; }
+#layer-legend .legend-title { text-transform: none; letter-spacing: -.3px; font-size: 15px; color: #f7fbff; }
+#layer-legend .legend-body { padding: 0 8px 9px; gap: 1px; }
+#layer-legend .legend-count {
+  color: #c6dbe9; font-size: 12px; font-weight: 550; border: none; padding: 0; background: none;
+}
+#layer-legend .legend-name { color: #edf5fb; font-weight: 500; }
+#layer-legend .legend-dot { margin: 0 3px 0 0; box-shadow: 0 0 0 1.3px #ffffffcf; }
+.legend-choice, .legend-reset, .radius-mode {
+  text-align: left; background: transparent; border: none; padding: 8px 9px; border-radius: 9px;
+  color: #93ede3; font: 550 12px Inter,sans-serif; min-width: 0; cursor: pointer;
+}
+.legend-choice:hover, .legend-reset:hover, .radius-mode:hover { background: #ffffff0f; }
+.legend-choice[aria-pressed=true] { background: #53d4ca26; }
+#layer-legend .legend-reset { margin: 0 8px 6px; text-align: center; }
+.map-scale { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 10px; color: #b5cada; gap: 5px; margin-top: 9px; }
+.map-scale i { flex-basis: 100%; height: 6px; border-radius: 6px; }
+
+#map .leaflet-tile-pane { filter: saturate(.72); }
+#map .leaflet-zoom-anim .map-single, #map .leaflet-zoom-anim .point-cluster,
+#map .leaflet-zoom-anim .zone-svg { transition: transform .25s cubic-bezier(0,0,.25,1); }

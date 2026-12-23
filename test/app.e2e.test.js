@@ -822,6 +822,45 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     await write('/maps/delete', { id: map.id, confirm: map.name });
   });
 
+  await t.test('map groups overlapping points, isolates a layer temporarily and opens coincident records', async () => {
+    const s = await open('boss');
+    const { page } = s;
+    await page.waitForFunction(() => !!_updatePollTimer);
+    const setup = await page.evaluate(() => {
+      selectedCities = [];
+      boundSel = [];
+      map.setView([41.31, 69.24], 12, { animate: false });
+      customPtLayers = ['#3984E6', '#E85D75'].map((color, i) => ({
+        id: 'demo' + i, name: 'Слой ' + i, color, visible: true, radiusOn: !i, density: !!i,
+        recs: [{ name: 'Магазин ' + i, lat: 41.31, lon: 69.24 }],
+      }));
+      customPtLayers[1].recs.push({ name: 'Киоск', lat: 41.34, lon: 69.21 });
+      renderCustomPoints();
+      return pointGroups.getLayers()[0]._keys.size;
+    });
+    assert.equal(setup, 2);
+    await page.click('.point-cluster');
+    await page.click('.point-list button:last-child');
+    await page.waitForSelector('.leaflet-popup .pp-title:text("Магазин 1")');
+    await page.evaluate(() => map.closePopup());
+    await page.hover('[data-focus-layer="p:demo0"]');
+    assert.equal(await page.locator('.map-single.map-muted').count(), 1);
+    assert.equal(await page.locator('[data-focus-layer="p:demo1"] .map-scale').count(), 1);
+    await page.click('.radius-mode');
+    await page.click('[data-focus-layer="p:demo0"]');
+    assert.equal(await page.locator('.point-cluster').count(), 0);
+    assert.equal(await page.locator('.map-single .point-dot').count(), 1);
+    await page.click('.map-single');
+    assert.equal(await page.evaluate(() => customPtLayers[0]._group.getLayers().length), 2);
+    await page.click('.legend-reset');
+    assert.equal(await page.locator('.point-cluster').count(), 1);
+    await page.evaluate(() => map.setView([41.31, 69.24], 16, { animate: false }));
+    assert.equal(await page.locator('.map-single .pin2').count(), 1);
+    assert.deepEqual(await page.evaluate(() => customPtLayers.map(l => [l.visible, l._shownCount])), [[true, 1], [true, 2]]);
+    assert.deepEqual(s.errors, []);
+    await s.close();
+  });
+
   await t.test('admin signs in and the map starts without page errors', async () => {
     const s = await open('boss');
     assert.deepEqual(s.errors, []);

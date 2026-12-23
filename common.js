@@ -90,7 +90,7 @@ function toast(msg, type = 'info', ms = 2800) {
   }, ms);
 }
 
-const LAYER_PALETTE = ['#E63946', '#457B9D', '#2DC653', '#FF9F1C', '#9B59B6', '#00B4D8', '#FF6B6B', '#06D6A0'];
+const LAYER_PALETTE = ['#3984E6', '#E85D75', '#24B593', '#8B73E6', '#F2A93B', '#20B8C5', '#4262A8', '#CC7541'];
 
 
 // Lazily load the CSV/XLSX parsers — ~900 KB most sessions never need, so they

@@ -86,11 +86,12 @@ const RAMP_NAMES = {
 };
 // Быстрые цвета для «своего цвета» и для слоёв точек: намеренно далеко
 // разнесённые оттенки, чтобы включённые слои не сливались друг с другом.
-const SWATCHES = [
-  '#E63946', '#F4685C', '#FF9F1C', '#F1C40F', '#2DC653', '#14B87D',
-  '#12ADC1', '#00B4D8', '#457B9D', '#4C8DFF', '#9B59B6', '#E84393',
-  '#8D6E63', '#5B6A82',
-];
+const SWATCHES = [...LAYER_PALETTE, '#8D6E63', '#5B6A82', '#427C64', '#B66C93'];
+function newLayerColor() {
+  const used = new Set([...heatKeys.map(k => DS[k]?.color), ...customPtLayers.map(l => l.color)]
+    .filter(Boolean).map(c => c.toLowerCase()));
+  return SWATCHES.find(c => !used.has(c.toLowerCase())) || SWATCHES[used.size % SWATCHES.length];
+}
 // Свой градиент из двух цветов: светлый край первого → второй → тёмный край.
 function grad2(c1, c2) {
   return { 0.1: mix(c1, W, .7), 0.32: c1, 0.55: mixHex(c1, c2, .5), 0.78: c2, 1.0: darken(c2, .3) };
@@ -848,22 +849,19 @@ function renderDistricts() {
     if (on) picked.push(z);
     try {
       L.polygon(llswap(z.mp), {
-        renderer: distRenderer, color: darken(z.color, .2), weight: on ? 1.5 : 2,
+        renderer: distRenderer, color: darken(z.color, .2), weight: on ? 1.5 : 1.15,
         fillColor: z.color, opacity: anySel && !on ? edgeOp * .6 : edgeOp,
         // Выбор подсвечивает зону, остальные чуть уходят в тень.
-        fillOpacity: on ? Math.min(.7, op + .1) : anySel ? op * .6 : op,
+        fillOpacity: on ? Math.min(.7, op + .05) : anySel ? op * .45 : op * .75,
       }).bindTooltip(`<b style="font-weight:700">${esc(z.name)}</b>${z.sub ? '<br>' + esc(z.sub) : ''}<br><span class="tt-hint">${on ? 'Клик — снять выбор' : 'Клик — выбрать'}</span>`,
                      { className: 'tt', sticky: true })
        .addTo(districtGroup);
     } catch (e) { console.warn('Boundary render error:', e); }
   });
-  // Контур выбранных — поверх всех: свечение цвета зоны, яркая линия и
-  // тонкий светлый блик по центру, как неоновая трубка.
+  // Тонкий контур оставляет видимыми улицы под границей.
   picked.forEach(z => {
     const ll = llswap(z.mp);
-    L.polygon(ll, { renderer: distRenderer, fill: false, color: z.color, weight: 9, opacity: .9, interactive: false, className: 'bz-glow' }).addTo(districtGroup);
-    const edge = L.polygon(ll, { renderer: distRenderer, fill: false, color: z.color, weight: 3.5, opacity: 1, interactive: false, className: 'bz-edge' + (z.key === _bzNew ? ' bz-new' : '') }).addTo(districtGroup);
-    L.polygon(ll, { renderer: distRenderer, fill: false, color: '#ffffff', weight: 1, opacity: .85, interactive: false, className: 'bz-core' }).addTo(districtGroup);
+    const edge = L.polygon(ll, { renderer: distRenderer, fill: false, color: z.color, weight: 2.2, opacity: .95, interactive: false, className: 'bz-edge' + (z.key === _bzNew ? ' bz-new' : '') }).addTo(districtGroup);
     // pathLength=1 — прорисовка контура одной анимацией независимо от длины.
     const el = edge.getElement(); if (el) el.setAttribute('pathLength', '1');
   });
@@ -1320,11 +1318,12 @@ function pinSvg(iconId, color, color2, size, shapeId) {
 function applyHeatCanvas(d) {
   const canvas = d._leaf && d._leaf._canvas;
   if (!canvas) return;
+  setMapEmphasis(canvas, 'h:' + d.key);
   canvas.style.pointerEvents = 'none'; // prevent canvas from blocking tooltips on markers/polygons below
   canvas.style.mixBlendMode = heatBlend === 'normal' ? '' : heatBlend;
   canvas.style.display = showHeatAll ? '' : 'none';
   canvas.style.filter = heatBoost === 1 ? '' : `brightness(${heatBoost}) saturate(${Math.max(heatBoost * .8 + .2, 0)})`;
-  const op = (d.opacity == null ? 1 : d.opacity) * (heatBoost < 1 ? heatBoost : 1);
+  const op = .82 * (d.opacity == null ? 1 : d.opacity) * (heatBoost < 1 ? heatBoost : 1);
   canvas.style.opacity = op >= 1 ? '' : String(op);
 }
 function restyleHeatCanvases() {
@@ -1455,7 +1454,7 @@ function renderHeat() {
       d._heatMaxCache.set(maxKey, heatMax);
     }
     const options = {
-      radius: rad, blur: Math.round(rad * .8), minOpacity: .22,
+      radius: rad, blur: Math.round(rad * 1.05), minOpacity: .16,
       max: heatMax, gradient: gradOf(d),
     };
     if (d._leaf && map.hasLayer(d._leaf) && typeof d._leaf.setLatLngs === 'function') {
@@ -1579,9 +1578,7 @@ function scheduleZones() {
   if (_zoneRaf) return;
   _zoneRaf = requestAnimationFrame(() => { _zoneRaf = 0; renderZones(); });
 }
-/* Шкала интенсивности под каждый слой с зонами (как на погодной карте):
-   «Мало» — «Много», полоса в цветах поясов, под ней ⓘ и название слоя.
-   Подписи окрашены краями палитры, но затемнены до контраста ≥ 4.5:1. */
+// Контраст контура на светлой подложке.
 function relLum(hex) {
   const c = h2r(hex), f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
   return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b);
@@ -1595,37 +1592,38 @@ function zoneScaleBar(g) {
   const stops = [0, .2, .4, .6, .8, 1].map(t => `${sampleGrad(g, .22 + .78 * t)} ${Math.round(t * 100)}%`);
   return `linear-gradient(90deg, ${stops.join(', ')})`;
 }
-let _zoneScaleSig = '';
-function renderZoneScales(sources) {
-  const box = document.getElementById('zone-scales');
-  if (!box) return;
-  const sig = sources.map(s => s.key + ':' + s.name + ':' + JSON.stringify(s.grad)).join('|');
-  if (sig === _zoneScaleSig) return;
-  _zoneScaleSig = sig;
-  box.hidden = !sources.length;
-  box.innerHTML = sources.map(s => `
-    <div class="zs">
-      <div class="zs-ends"><span style="color:${readableOnWhite(sampleGrad(s.grad, .3))}">Мало</span><span style="color:${readableOnWhite(sampleGrad(s.grad, 1))}">Много</span></div>
-      <i class="zs-bar" style="background:${zoneScaleBar(s.grad)}"></i>
-      <div class="zs-name"><span class="tip-icon" data-tip="Плотность точек слоя: от бледного края зоны к яркому ядру. «Много» — самые плотные места слоя, «Мало» — край, где точки ещё есть.">ⓘ</span><span class="zs-t" title="${esc(s.name)}">${esc(s.name)}</span></div>
-    </div>`).join('');
-  wireTips(box);
-  syncZoneScalesPos();
+// Temporary map focus never changes visibility, filters or stored layer data.
+let isolatedLayer = '', hoveredLayer = '';
+function setMapEmphasis(el, key) {
+  if (!el) return;
+  el.classList.toggle('map-muted', !!hoveredLayer && hoveredLayer !== key);
+  el.classList.toggle('map-excluded', !!isolatedLayer && isolatedLayer !== key);
 }
-// Шкалы стоят над легендой: её высота меняется — следим.
-function syncZoneScalesPos() {
-  const lg = document.getElementById('layer-legend');
-  const h = lg && lg.style.display !== 'none' ? lg.offsetHeight : 0;
-  document.documentElement.style.setProperty('--legend-h', h + 'px');
+function emphasizeLayers(key) {
+  hoveredLayer = key;
+  heatKeys.forEach(k => setMapEmphasis(DS[k]?._leaf?._canvas, 'h:' + k));
+  zoneRoot.eachLayer(o => setMapEmphasis(o.getElement(), o.getElement().dataset.layer));
+  tagRoot.eachLayer(m => m.setStyle({ fillOpacity: !key || key === m._legendKey ? .93 : .12,
+    opacity: !key || key === m._legendKey ? .95 : .18 }));
+  customPtLayers.forEach(l => l._group?.eachLayer(m => {
+    const dim = key && key !== 'p:' + l.id;
+    if (m.getElement?.()) m.getElement().classList.toggle('map-muted', !!dim);
+    else if (m._radiusStyle) m.setStyle(dim ? { opacity: .08, fillOpacity: .01 } : m._radiusStyle);
+  }));
+  lblBox.querySelectorAll('[data-label-key]').forEach(el => el.classList.toggle('map-muted', !!key && el.dataset.labelKey !== key));
+  pointGroups.eachLayer(m => m.getElement()?.classList.toggle('map-muted', !!key && !m._keys.has(key)));
 }
-if (window.ResizeObserver) {
-  const lg = document.getElementById('layer-legend');
-  if (lg) new ResizeObserver(syncZoneScalesPos).observe(lg);
+function isolateLayer(key) {
+  isolatedLayer = key;
+  emphasizeLayers('');
+  renderTags(true);
+  drawPointGroups();
+  updateLayerLegend();
 }
 async function renderZones() {
   const token = ++_zoneToken;
   const sources = zoneSources();
-  renderZoneScales(sources);
+
   if (!sources.length) { zoneRoot.clearLayers(); return; }
   try { await ensureContourLib(); } catch (_) {
     toast('Не удалось загрузить построитель зон — проверьте интернет', 'err');
@@ -1671,7 +1669,7 @@ async function renderZones() {
   });
   if (token !== _zoneToken) return;
   zoneRoot.clearLayers();
-  const blur = Math.max(1.5, Math.min(6, sigmaPx / 10)).toFixed(1);
+  const blur = Math.max(2, Math.min(12, sigmaPx / 6)).toFixed(1);
   layers.forEach(({ src, bands }, li) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -1683,8 +1681,9 @@ async function renderZones() {
     // это насыщенность заливки, а не размер поясов.
     const fk = Math.min(1.8, Math.max(.5, Math.sqrt(src.boost || 1)));
     svg.innerHTML = `<defs><filter id="${fid}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${blur}"/></filter></defs>` +
-      `<g filter="url(#${fid})">${bands.map((b, i) => `<path d="${b.d}" fill="${b.color}" fill-opacity="${Math.min(.9, (i ? .2 : .34) * fk).toFixed(2)}" fill-rule="evenodd"/>`).join('')}</g>` +
-      `<g fill="none" stroke-linejoin="round">${bands.map(b => `<path d="${b.d}" stroke="${darken(b.color, .12)}" stroke-opacity=".55" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`).join('')}</g>`;
+      `<g filter="url(#${fid})">${bands.map((b, i) => `<path d="${b.d}" fill="${b.color}" fill-opacity="${Math.min(.9, (i ? .175 : .22) * fk).toFixed(2)}" fill-rule="evenodd"/>`).join('')}</g>`;
+    svg.dataset.layer = src.key;
+    setMapEmphasis(svg, src.key);
     L.svgOverlay(svg, bounds, { pane: 'zones', interactive: false }).addTo(zoneRoot);
   });
 }
@@ -1727,13 +1726,13 @@ function updateLayerLegend() {
     // Тепловой слой показывается своей полосой-градиентом: когда включено
     // несколько слоёв, полоса отличает их надёжнее, чем одна точка цвета.
     items.push({
-      key: k, ramp: rampCss(gradOf(d), '#ffffff'), name: d.name,
+      key: 'h:' + k, ramp: showHeatAll ? (heatStyle === 'zones' ? zoneScaleBar(gradOf(d)) : rampCss(gradOf(d), '#f4f7fa')) : '', color: layerKeyColor(d), name: d.name,
       count: shownCount(d), tags: !!d.showTags,
     });
   });
   customPtLayers.forEach(l => {
     if (l.visible && l.recs && l.recs.length && shownCount(l)) {
-      items.push({ color: l.color, pin: pinSvg(l.icon, l.color, l.color2, 18, l.shape).html, name: l.name, count: shownCount(l) });
+      items.push({ key: 'p:' + l.id, color: l.color, ramp: l.density ? zoneScaleBar(layerZoneGrad(l)) : '', name: l.name, count: shownCount(l) });
     }
   });
   // Превью адресной программы рисуется поверх слоёв (оранжевые кандидаты и
@@ -1752,6 +1751,9 @@ function updateLayerLegend() {
   }
   // Выбранные районы и свои зоны: имя и площадь каждой, ниже — сумма.
   const zones = activeBoundZones();
+  if (hoveredLayer) emphasizeLayers('');
+  if (isolatedLayer && !items.some(it => it.key === isolatedLayer)) return isolateLayer('');
+  const scroll = el.querySelector('.legend-body')?.scrollTop || 0;
   if (!items.length && !zones.length) { el.style.display = 'none'; return; }
   el.style.display = '';
   const folded = legendFolded();
@@ -1777,17 +1779,32 @@ function updateLayerLegend() {
   el.innerHTML = `<button type="button" class="legend-head" aria-expanded="${!folded}" title="${folded ? 'Развернуть легенду' : 'Свернуть легенду'}">
       <span class="legend-title">Легенда</span><span class="legend-n">${items.length + zones.length}</span>${uiIcon('chevron', 13)}</button>
     <div class="legend-body">` + items.map(it => {
-    const mark = it.ramp
-      ? `<span class="legend-ramp" style="background:${it.ramp}"></span>`
-      : it.pin ? `<span class="legend-pin">${it.pin}</span>`
-      : `<span class="legend-dot" style="background:${safeColor(it.color, '#888')}"></span>`;
+    const mark = `<span class="legend-dot" style="background:${safeColor(it.color, '#888')}"></span>`;
     const count = it.count ? `<span class="legend-count">${it.count.toLocaleString('ru-RU')}</span>` : '';
     // Пометка («за городом») — второй строкой: в одну строку её обрезала бы ширина легенды.
     const name = it.note
       ? `<span class="legend-name legend-name2" title="${esc(it.name + ' — ' + it.note)}"><span class="ln-t">${esc(it.name)}</span><span class="legend-note">${esc(it.note)}</span></span>`
       : `<span class="legend-name" title="${esc(it.name)}">${esc(it.name)}</span>`;
-    return `<div class="legend-item">${mark}${name}${count}</div>`;
-  }).join('') + zoneHtml + '</div>';
+    if (!it.key) return `<div class="legend-item">${mark}${name}${count}</div>`;
+    const scale = it.ramp ? `<span class="map-scale"><i style="background:${it.ramp}"></i><span>Мало</span><span>Много</span></span>` : '';
+    return `<button class="legend-choice" type="button" data-focus-layer="${esc(it.key)}" aria-pressed="${isolatedLayer === it.key}" title="${isolatedLayer === it.key ? 'Показать все слои' : 'Показать только этот слой'}"><span class="legend-item">${mark}${name}${count}</span>${scale}</button>`;
+  }).join('') + zoneHtml + '</div>' + (isolatedLayer ? '<button type="button" class="legend-reset">Показать все слои</button>' : '');
+  if (customPtLayers.some(l => l.visible && l.radiusOn && shownCount(l))) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'radius-mode';
+    toggle.textContent = 'Радиусы · ' + (selectedRadiusOnly ? 'У выбранной точки' : 'У всех точек');
+    toggle.onclick = () => { selectedRadiusOnly = !selectedRadiusOnly; drawPointGroups(); updateLayerLegend(); };
+    el.querySelector('.legend-body').appendChild(toggle);
+  }
+  el.querySelector('.legend-body').scrollTop = scroll;
+  el.querySelector('.legend-reset')?.addEventListener('click', () => isolateLayer(''));
+  el.querySelectorAll('[data-focus-layer]').forEach(btn => {
+    const key = btn.dataset.focusLayer;
+    btn.onmouseenter = () => { if (!isolatedLayer) emphasizeLayers(key); };
+    btn.onmouseleave = () => { if (hoveredLayer) emphasizeLayers(''); };
+    btn.onclick = () => isolateLayer(isolatedLayer === key ? '' : key);
+  });
   el.querySelector('.legend-head').addEventListener('click', () => {
     const f = !legendFolded();
     try { localStorage.setItem('hm_legend_folded', f ? '1' : ''); } catch (_) {}
@@ -1870,7 +1887,7 @@ function deleteLayerPoint(kind, layer, r) {
 // маркеров на каждый кадр незачем — сверяем сигнатуру входных данных.
 let _tagSig = '';
 function renderTags(force) {
-  const keys = tagLayerKeys();
+  const keys = tagLayerKeys().filter(k => !isolatedLayer || isolatedLayer === 'h:' + k);
   const b = map.getBounds();
   const sig = keys.map(k => k + ':' + layerKeyColor(DS[k]) + ':' + (DS[k]._recordsLoaded ? DS[k].recs.length : -1)).join('|')
     + '|' + selectionKey() + cityScope
@@ -1904,7 +1921,7 @@ function renderTags(force) {
     pick.forEach(r => {
       const m = L.circleMarker([r.lat, r.lon], {
         renderer: tagRenderer, pane: 'tags',
-        radius: 5, weight: 2, color: '#ffffff', opacity: .95,
+        radius: 4.5, weight: 1.4, color: '#ffffff', opacity: .95,
         fillColor: color, fillOpacity: .95,
       });
       // Содержимое собирается по клику — 1200 готовых строк HTML не нужны.
@@ -1913,6 +1930,7 @@ function renderTags(force) {
       if (withTooltip && r.name) {
         m.bindTooltip(esc(r.name), { className: 'tt', direction: 'top', offset: [0, -6] });
       }
+      m._legendKey = 'h:' + k;
       m.addTo(tagRoot);
     });
   });
@@ -2255,6 +2273,7 @@ function syncHeatStyleBtns() {
 }
 function setShowHeat(on) {
   showHeatAll = on;
+  updateLayerLegend();
   syncViewToggles();
   restyleHeatCanvases(); scheduleZones(); updateLayerLegend(); saveState();
 }
@@ -2433,8 +2452,7 @@ function clCreate() {
   const pending = document.getElementById('cl-field-inp').value.trim();
   if (pending) clAddField(pending);
   if (_cl.kind === 'heat') {
-    const used = heatKeys.map(k2 => DS[k2] && DS[k2].color).filter(Boolean);
-    const color = LAYER_PALETTE.find(c => !used.includes(c)) || LAYER_PALETTE[heatKeys.length % LAYER_PALETTE.length];
+    const color = newLayerColor();
     const key = 'custom_' + Date.now();
     DS[key] = { key, name, color, color2: '', ramp: 'custom', icon: DEFAULT_PIN_ICON, shape: DEFAULT_SHAPE, fields: _cl.fields.slice(),
       opacity: 1, intensity: 1, visible: true, volUnit: '', recs: [], stats: statsOf([]), _userData: true, _recordsLoaded: true, ...ownMark() };
@@ -2444,10 +2462,9 @@ function clCreate() {
     focusNewLayer(key);
   } else {
     const id = 'cpt_' + Date.now();
-    const used = customPtLayers.map(l => String(l.color).toLowerCase());
-    const color = SWATCHES.find(c => !used.includes(c.toLowerCase())) || SWATCHES[customPtLayers.length % SWATCHES.length];
+    const color = newLayerColor();
     customPtLayers.push({ id, name, color, icon: DEFAULT_PIN_ICON, fields: _cl.fields.slice(), visible: true, shape: DEFAULT_SHAPE, size: 32, opacity: 1,
-      radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.15, recs: [], _group: null, ...ownMark() });
+      radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.08, recs: [], _group: null, ...ownMark() });
     _cptOpen.add(id);
     _cl.key = id;
     buildCustomPtUI(); buildAddrSrcSel(); buildRtExclUI(); saveState();
@@ -3443,71 +3460,180 @@ function fitView() {
 }
 
 /* ── CUSTOM POINT LAYERS ─────────────────────────────────────────────── */
+const pointGroups = L.layerGroup();
+let selectedRadiusOnly = false;
 function renderCustomPoints() {
-  // Wipe EVERYTHING under the parent group — including any groups whose layer
-  // object was replaced (e.g. by applySnapshot). Prevents orphaned markers that
-  // can't be toggled off because nothing references their old group anymore.
-  cptRoot.clearLayers();
-  customPtLayers.forEach(l => {
-    l._group = L.layerGroup();
-    cptRoot.addLayer(l._group);
-    l._shownCount = 0;
-    l._shownRecs = [];
-    if (!l.visible || !l.recs.length) return;
-    const pinIcon = l.icon, pinShape = l.shape;
-    const markerSize = Math.min(44, Math.max(20, Number.isFinite(+l.size) ? +l.size : 30));
-    const markerOpacity = Math.min(1, Math.max(.2, Number.isFinite(+l.opacity) ? +l.opacity : 1));
-    // У точки может быть свой цвет (`r.color`) — тогда метка сплошная этого
-    // цвета; иначе цвет (или градиент) слоя. SVG кэширует pinSvg.
-    const iconFor = color => color ? pinSvg(pinIcon, color, '', markerSize, pinShape) : pinSvg(pinIcon, l.color, l.color2, markerSize, pinShape);
-    const recs = l.recs.filter(r => selectedPointMatches(r));
-    l._shownCount = recs.length;   // столько же показывает легенда
-    l._shownRecs = recs;           // для подписей — ровно то, что нарисовано
-    // coverage radius circles (under markers)
-    if (l.radiusOn) {
-      const rc = l.radiusColor || l.color, rop = l.radiusOpacity == null ? 0.15 : l.radiusOpacity;
-      recs.forEach(r => {
-        const col = r.color || rc;
-        L.circle([r.lat, r.lon], {
-          renderer: radiusRenderer, pane: 'ptradius',
-          radius: l.radiusM || 1500, color: col, weight: 1.2,
-          opacity: Math.min(rop + 0.35, 0.9), fillColor: col, fillOpacity: rop,
-          interactive: false,
-        }).addTo(l._group);
-      });
-    }
-    recs.forEach(r => {
-      const ic = iconFor(r.color);
-      const m = L.marker([r.lat, r.lon], {
-        icon: L.divIcon({
-          className: '',
-          html: `<span class="pt-marker-wrap" style="opacity:${markerOpacity}">${ic.html}</span>`,
-          iconSize: [markerSize, markerSize], iconAnchor: ic.anchor,
-        }),
-        zIndexOffset: 1500,
-      });
-      const rich = l.manual || isManualRec(r);
-      if (rich) {
-        // Карточка с фото собирается при открытии — байты снимков до клика не нужны.
-        m.bindPopup(() => manualPopupHtml(l, r) + delPointBtnHtml(l), { maxWidth: 300, className: 'retail-popup' });
-        m.on('popupopen', e => { wireManualPopup(e.popup, l, r, m); wireDelPoint(e.popup, 'pt', l, r); });
-      } else {
-        const parts = [r.name ? `<div class="pp-title">${esc(r.name)}</div>` : ''];
-        if (r.addr)  parts.push(`<div class="pp-row"><span>Адрес</span><b style="font-family:Inter;font-weight:500;text-align:right">${esc(r.addr)}</b></div>`);
-        if (r.hours) parts.push(`<div class="pp-row"><span>Часы</span><b>${esc(r.hours)}</b></div>`);
-        if (r.code)  parts.push(`<div class="pp-row"><span>Код</span><b>${esc(r.code)}</b></div>`);
-        parts.push(extraRowsHtml(r));
-        parts.push(yandexLinkHtml(r.lat, r.lon));
-        m.bindPopup(() => parts.filter(Boolean).join('') + delPointBtnHtml(l));
-        m.on('popupopen', e => wireDelPoint(e.popup, 'pt', l, r));
-      }
-      if (r.name) m.bindTooltip(`<b style="font-weight:700">${esc(r.name)}</b><br>${esc(l.name)}`, { className: 'tt', direction: 'top', offset: [0, -ic.anchor[1] + 4] });
-      m.addTo(l._group);
-    });
-  });
+  for (const l of customPtLayers) {
+    l._shownRecs = l.visible ? l.recs.filter(selectedPointMatches) : [];
+    l._shownCount = l._shownRecs.length;
+  }
+  drawPointGroups();
   updateLayerLegend();
+  scheduleZones();
+}
+
+function pointRadius(l, r) {
+  const col = safeColor(r.color || l.radiusColor || l.color);
+  const fill = l.radiusOpacity ?? .08;
+  const style = { opacity: Math.min(.85, fill + .46), fillOpacity: fill };
+  const circle = L.circle([r.lat, r.lon], {
+    renderer: radiusRenderer, pane: 'ptradius', interactive: false,
+    radius: l.radiusM || 1500, color: col.length === 7 && relLum(col) > .65 ? readableOnWhite(col) : col, fillColor: col,
+    weight: 1.35, dashArray: '5 4', ...style,
+  });
+  circle._radiusStyle = style;
+  return circle;
+}
+
+// World pixels keep groups stable on pan. Check adjacent cells as well, so
+// two close addresses either side of a cell boundary still group together.
+function groupPoints(entries, zoom) {
+  const gap = zoom < 9 ? 48 : zoom < 13 ? 36 : zoom < 16 ? 30 : 32;
+  const grid = new Map(), groups = [];
+  for (const entry of entries) {
+    const { lat, lon } = entry.r;
+    const p = map.project([lat, lon], zoom);
+    const x = Math.floor(p.x / gap), y = Math.floor(p.y / gap);
+    let nearest, distance = gap;
+    for (let i = x - 1; i <= x + 1; i++) {
+      for (let j = y - 1; j <= y + 1; j++) {
+        for (const g of grid.get(i + ':' + j) || []) {
+          const d = p.distanceTo(g.anchor);
+          if (d < distance) { nearest = g; distance = d; }
+        }
+      }
+    }
+    if (!nearest) {
+      nearest = { anchor: p, entries: [], bounds: L.latLngBounds([]) };
+      const key = x + ':' + y;
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(nearest);
+      groups.push(nearest);
+    }
+    nearest.entries.push(entry);
+    nearest.bounds.extend([lat, lon]);
+  }
+  return groups;
+}
+
+function drawPointGroups() {
+  cptRoot.clearLayers();
+  pointGroups.clearLayers();
+  pointGroups.addTo(cptRoot);
+  const entries = [];
+  for (const l of customPtLayers) {
+    l._group = L.layerGroup().addTo(cptRoot);
+    l._singles = [];
+    if (!l.visible || (isolatedLayer && isolatedLayer !== 'p:' + l.id)) continue;
+    for (const r of l._shownRecs || []) {
+      if (l.radiusOn && !selectedRadiusOnly) pointRadius(l, r).addTo(l._group);
+      entries.push({ l, r });
+    }
+  }
+  for (const g of groupPoints(entries, map.getZoom())) {
+    if (g.entries.length > 1) drawCluster(g);
+    else {
+      const { l, r } = g.entries[0];
+      l._singles.push(r);
+      drawSingle(l, r);
+    }
+  }
   scheduleLabels();
-  scheduleZones();   // зоны плотности слоёв точек следуют за фильтром и видимостью
+}
+map.on('zoomend', () => { if (customPtLayers.length) drawPointGroups(); });
+
+function drawCluster({ entries, bounds, anchor }) {
+  const n = entries.length;
+  const colors = new Map();
+  for (const { l, r } of entries) {
+    const color = pointColor(l, r);
+    colors.set(color, (colors.get(color) || 0) + 1);
+  }
+  let end = 0;
+  const stops = Array.from(colors, ([c, count]) => {
+    const start = end;
+    end += count / n * 100;
+    return c + ' ' + start + '% ' + end + '%';
+  });
+  const size = n < 10 ? 30 : n < 100 ? 36 : n < 1000 ? 40 : 48;
+  const gradient = colors.size === 1 ? colors.keys().next().value : 'conic-gradient(' + stops.join(',') + ')';
+  const m = L.marker(map.unproject(anchor), {
+    icon: L.divIcon({ className: 'point-cluster', iconSize: [size, size],
+      html: `<span style="background:${gradient}"><b>${n}</b></span>` }),
+    zIndexOffset: 1600, title: 'Точек в группе · ' + n,
+  }).addTo(pointGroups);
+  m._keys = new Set(entries.map(e => 'p:' + e.l.id));
+  const counts = new Map();
+  entries.forEach(({ l }) => counts.set(l, (counts.get(l) || 0) + 1));
+  m.bindTooltip(Array.from(counts, ([l, count]) => esc(l.name) + ' · ' + count).join('<br>'), { className: 'tt' });
+  m.on('click', () => {
+    const z = map.getZoom();
+    if (z < map.getMaxZoom() && !bounds.getNorthEast().equals(bounds.getSouthWest())) {
+      map.setView(bounds.getCenter(), Math.min(map.getMaxZoom(), z + 2));
+      return;
+    }
+    const list = document.createElement('div');
+    list.className = 'point-list';
+    list.innerHTML = entries.map(({ l, r }, i) =>
+      `<button type="button" data-index="${i}"><i style="background:${pointColor(l, r)}"></i><span>${esc(r.name || r.addr || r.code || 'Точка ' + (i + 1))}<small>${esc(l.name)}</small></span></button>`).join('');
+    list.onclick = e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const { l, r } = entries[+btn.dataset.index];
+      map.closePopup();
+      const single = drawSingle(l, r);
+      single.once('popupclose', () => l._group.removeLayer(single));
+      single.openPopup();
+    };
+    const popup = L.popup({ maxHeight: 250 }).setLatLng(m.getLatLng()).setContent(list).openOn(map);
+    const close = () => popup.remove();
+    m.once('remove', close);
+    popup.once('remove', () => m.off('remove', close));
+  });
+}
+
+function pointSymbol(l, r) {
+  const size = Math.min(44, Math.max(20, +l.size || 30));
+  const c = pointColor(l, r);
+  const c2 = !r.color && safeColor(l.color2, '');
+  if (map.getZoom() >= 16) return pinSvg(l.icon, c, c2, size, l.shape);
+  const w = Math.round(10 + (size - 20) / 6);
+  const bg = c2 ? 'linear-gradient(145deg,' + c + ',' + c2 + ')' : c;
+  return { w, h: w, anchor: [w / 2, w / 2], html: `<i class="point-dot" style="background:${bg}"></i>` };
+}
+
+function drawSingle(l, r) {
+  const ic = pointSymbol(l, r);
+  const opacity = Math.min(1, Math.max(.2, l.opacity ?? 1));
+  const m = L.marker([r.lat, r.lon], {
+    icon: L.divIcon({ className: 'map-single',
+      html: `<span class="pt-marker-wrap" style="opacity:${opacity}">${ic.html}</span>`,
+      iconSize: [ic.w, ic.h], iconAnchor: ic.anchor,
+    }),
+    zIndexOffset: 1500,
+  });
+  if (l.radiusOn && selectedRadiusOnly) {
+    const circle = pointRadius(l, r);
+    m.on('popupopen', () => circle.addTo(l._group));
+    m.on('popupclose', () => l._group.removeLayer(circle));
+  }
+  const rich = l.manual || isManualRec(r);
+  if (rich) {
+    // Карточка с фото собирается при открытии — байты снимков до клика не нужны.
+    m.bindPopup(() => manualPopupHtml(l, r) + delPointBtnHtml(l), { maxWidth: 300, className: 'retail-popup' });
+    m.on('popupopen', e => { wireManualPopup(e.popup, l, r, m); wireDelPoint(e.popup, 'pt', l, r); });
+  } else {
+    const parts = [r.name ? `<div class="pp-title">${esc(r.name)}</div>` : ''];
+    if (r.addr)  parts.push(`<div class="pp-row"><span>Адрес</span><b style="font-family:Inter;font-weight:500;text-align:right">${esc(r.addr)}</b></div>`);
+    if (r.hours) parts.push(`<div class="pp-row"><span>Часы</span><b>${esc(r.hours)}</b></div>`);
+    if (r.code)  parts.push(`<div class="pp-row"><span>Код</span><b>${esc(r.code)}</b></div>`);
+    parts.push(extraRowsHtml(r));
+    parts.push(yandexLinkHtml(r.lat, r.lon));
+    m.bindPopup(() => parts.filter(Boolean).join('') + delPointBtnHtml(l));
+    m.on('popupopen', e => wireDelPoint(e.popup, 'pt', l, r));
+  }
+  m.bindTooltip((r.name ? '<b>' + esc(r.name) + '</b><br>' : '') + esc(l.name), { className: 'tt', direction: 'top', offset: [0, -ic.anchor[1]] });
+  return m.addTo(l._group);
 }
 
 /* ── НАЗВАНИЯ ТОЧЕК НА КАРТЕ ─────────────────────────────────────────────
@@ -3525,7 +3651,7 @@ const LABEL_FONT = '600 11px Inter, sans-serif';
 const LABEL_H = 18, LABEL_PAD = 15, LABEL_MAX = 28, LABEL_GAP = 2;
 const _lblCtx = document.createElement('canvas').getContext('2d');
 const _lblWidth = new Map();
-const MAP_OVERLAYS = '#city-bar, #layer-legend, #zone-scales, #tag-note, #map-stat, #mode-badge, #update-banner, #zoom-ctl, #side-reopen, #ruler-hint, #bdraw-bar';
+const MAP_OVERLAYS = '#city-bar, #layer-legend, #tag-note, #map-stat, #mode-badge, #update-banner, #zoom-ctl, #side-reopen, #ruler-hint, #bdraw-bar';
 let _lblFrame = 0;
 
 function labelText(name) {
@@ -3591,13 +3717,15 @@ function renderPointLabels() {
   // Маркеры всех видимых слоёв точек в кадре — препятствия для подписей.
   const pad = 40;
   const cands = [];
+  pointGroups.eachLayer(m => {
+    const pos = map.latLngToContainerPoint(m.getLatLng());
+    const w = m.options.icon.options.iconSize[0];
+    put([pos.x - w / 2, pos.y - w / 2, w, w]);
+  });
   customPtLayers.forEach((l, li) => {
-    if (!l.visible || !l._shownRecs || !l._shownRecs.length) return;
-    const ms = Math.min(44, Math.max(20, Number.isFinite(+l.size) ? +l.size : 30));
-    const pin = pinSvg(l.icon, l.color, l.color2, ms, l.shape);
-    const anc = pin.anchor;
-    const inset = ms * .14;
-    l._shownRecs.forEach(r => {
+    if (!l.visible || !l._singles?.length) return;
+    l._singles.forEach(r => {
+      const pin = pointSymbol(l, r), ms = pin.w, anc = pin.anchor, inset = ms * .1;
       const p = map.latLngToContainerPoint([r.lat, r.lon]);
       if (p.x < -pad || p.y < -pad || p.x > size.x + pad || p.y > size.y + pad) return;
       const box = [p.x - anc[0] + inset, p.y - anc[1] + inset * .5, ms - 2 * inset, pin.h - inset];
@@ -3629,7 +3757,7 @@ function renderPointLabels() {
       if (x < 0 || y < 0 || x + w > size.x || y + h > size.y) continue;
       if (!free(x - 1, y - 1, w + 2, h + 2)) continue;
       put([x, y, w, h]);
-      html.push(`<span class="pt-label" style="left:${Math.round(x + origin.x)}px;top:${Math.round(y + origin.y)}px;border-left-color:${safeColor(c.r.color, safeColor(c.l.color, '#888'))}">${esc(text)}</span>`);
+      html.push(`<span class="pt-label" data-label-key="p:${esc(c.l.id)}" style="left:${Math.round(x + origin.x)}px;top:${Math.round(y + origin.y)}px;border-left-color:${safeColor(c.r.color, safeColor(c.l.color, '#888'))}">${esc(text)}</span>`);
       shown++;
       break;
     }
@@ -4902,12 +5030,11 @@ async function saveRetailForm() {
 // Новый слой ручного ввода — тот же объект, что и у загруженных слоёв, плюс
 // флаг manual, из-за которого в карточке появляется «+ Точка» вместо «Данные».
 function createManualLayer(name) {
-  const used = customPtLayers.map(l => String(l.color).toLowerCase());
-  const color = SWATCHES.find(c => !used.includes(c.toLowerCase())) || SWATCHES[customPtLayers.length % SWATCHES.length];
+  const color = newLayerColor();
   const layer = {
     id: 'cpt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     name: capFirst(name), color, manual: true, visible: true, shape: 'star', size: 34, opacity: 1,
-    radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.15,
+    radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.08,
     recs: [], _group: null, ...ownMark(),
   };
   customPtLayers.push(layer);
@@ -5055,7 +5182,7 @@ function buildCustomPtUI() {
         </div>
       </div>
       <div class="lc-body">
-        <div class="lc-lbl">Метка на карте</div>
+        <div class="lc-lbl">Значок при приближении до улицы</div>
         ${markerPickerHtml(l.shape, icon, l.color, l.color2)}
         <div class="lc-sl"><span>Размер</span><input type="range" class="cpt-size" data-cpsize="${id}" min="20" max="44" step="1" value="${size}"/><b class="cpt-size-val">${size} px</b></div>
         <div class="lc-sl"><span>Прозрачность</span><input type="range" class="cpt-opacity" data-cpopacity="${id}" min="0.2" max="1" step="0.05" value="${opacity}"/><b class="cpt-opacity-val">${Math.round(opacity * 100)}%</b></div>
@@ -5073,7 +5200,7 @@ function buildCustomPtUI() {
         </div>
         <div class="pt-radius-ctl lc-radius" data-cpradctl="${id}" style="${l.radiusOn ? '' : 'display:none'}">
           <div class="lc-sl"><span>Радиус</span><input type="range" class="cpt-rad-r" data-cpradr="${id}" min="200" max="5000" step="100" value="${l.radiusM || 1500}"/><b class="cpt-rad-rv">${fmtD(l.radiusM || 1500)}</b></div>
-          <div class="lc-sl"><span>Заливка</span><input type="range" class="green cpt-rad-o" data-cprado="${id}" min="0.03" max="0.5" step="0.01" value="${l.radiusOpacity == null ? .15 : l.radiusOpacity}"/><b class="cpt-rad-ov">${Math.round((l.radiusOpacity == null ? .15 : l.radiusOpacity) * 100)}%</b></div>
+          <div class="lc-sl"><span>Заливка</span><input type="range" class="green cpt-rad-o" data-cprado="${id}" min="0.03" max="0.5" step="0.01" value="${l.radiusOpacity == null ? .08 : l.radiusOpacity}"/><b class="cpt-rad-ov">${Math.round((l.radiusOpacity == null ? .08 : l.radiusOpacity) * 100)}%</b></div>
           <div class="lc-sl"><span>Цвет радиуса</span><input type="color" class="cpt-rad-col" data-cpradcol="${id}" value="${safeColor(l.radiusColor || l.color)}"/><b></b></div>
         </div>
         ${fields.length ? `<div class="lc-fields">${fields.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : ''}
@@ -5473,7 +5600,7 @@ function migrateRetailPts(st) {
   customPtLayers.push(cleanPointLayer({
     id: 'cpt_retail_legacy', name: 'Торговые точки', color, manual: true, visible: old.visible !== false,
     shape: 'star', size: 34, opacity: 1,
-    radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.15,
+    radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.08,
     recs: fresh,
   }));
 }
@@ -7217,7 +7344,7 @@ function wireEvents() {
     const color = $('cpt-modal-color').value;
     $('cpt-modal-overlay').classList.remove('open');
     const id = 'cpt_' + Date.now();
-    customPtLayers.push({ id, name, color, visible: true, shape: 'teardrop', size: 30, opacity: 1, radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.15, recs: [], _group: null, ...ownMark() });
+    customPtLayers.push({ id, name, color, visible: true, shape: 'teardrop', size: 30, opacity: 1, radiusOn: false, radiusM: 1500, radiusColor: color, radiusOpacity: 0.08, recs: [], _group: null, ...ownMark() });
     buildCustomPtUI(); buildAddrSrcSel(); buildRtExclUI(); saveState();
     toast(`Слой «${name}» создан — загрузите данные`, 'ok');
   });

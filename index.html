@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.1/maplibre-gl.css"/>
-  <link rel="stylesheet" href="style.css?v=20261224a"/>
+  <link rel="stylesheet" href="style.css?v=20261225a"/>
 </head>
 <body>
 
@@ -355,8 +355,6 @@
     </div>
   </div>
   <div id="layer-legend" style="display:none"></div>
-  <!-- Шкалы интенсивности зон плотности: «Мало → Много» и название слоя -->
-  <div id="zone-scales" class="zone-scales" aria-label="Шкалы интенсивности" hidden></div>
   <div id="tag-note" style="display:none"></div>
   <div class="mode-badge" id="mode-badge" style="display:none"></div>
   <!-- Рисование своей зоны на карте («Границы») -->
@@ -377,16 +375,6 @@
     <button type="button" id="bedit-done" class="bdraw-btn ok" title="Enter">Готово</button>
     <button type="button" id="bedit-cancel" class="bdraw-btn" title="Esc">Отмена</button>
   </div>
-  <!-- Свечение контура выбранной зоны: размытая копия линии под ней -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <defs>
-      <filter id="bz-glow" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
-        <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="b"/>
-        <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-      </filter>
-    </defs>
-  </svg>
-
   <!-- Владелец опубликовал новую версию карты: предложение обновиться -->
   <div id="update-banner" role="status" aria-live="polite" hidden>
     <span class="upd-pulse" aria-hidden="true"></span>
@@ -611,7 +599,7 @@
 <script src="district-bounds.js?v=20261027a"></script>
 <!-- Общие помощники карты и страницы «Админ» (admin.html) -->
 <script src="mongolia.js?v=20261224a"></script>
-<script src="common.js?v=20261224a"></script>
+<script src="common.js?v=20261225a"></script>
 <script src="expansion.js?v=20261223c"></script>
 <!-- PapaParse + XLSX (~900 KB) are loaded on demand (ensureSheetLibs) only when
      a file is uploaded or exported — not at initial page load. -->
@@ -637,7 +625,7 @@
 (function bootApp() {
   var msg = document.getElementById('boot-msg');
   var s = document.createElement('script');
-  s.src = 'app.js?v=20261224b'; // bump to bust cache when app.js changes
+  s.src = 'app.js?v=20261225a'; // bump to bust cache when app.js changes
   s.onload = function () {
     var b = document.getElementById('boot-overlay');
     if (b) b.remove();
