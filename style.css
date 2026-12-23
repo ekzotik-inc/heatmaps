@@ -3129,3 +3129,5 @@ small, .vt-txt small { font-size: 11px; }
 #map .leaflet-tile-pane { filter: saturate(.72); }
 #map .leaflet-zoom-anim .map-single, #map .leaflet-zoom-anim .point-cluster,
 #map .leaflet-zoom-anim .zone-svg { transition: transform .25s cubic-bezier(0,0,.25,1); }
+/* Leave the lower corners free for handles while drawing or editing. */
+#app:has(#bedit-bar:not([hidden]), #bdraw-bar:not([hidden])) :is(#layer-legend, #tag-note) { display: none; }

@@ -4110,7 +4110,7 @@ function beditStart(l, z) {
   map.doubleClickZoom.disable();
   boundsChanged(false);
   const ll = bedit.mp.flat(2).length ? L.latLngBounds(bedit.mp.flat(1).flat(1).map(c => [c[1], c[0]])) : null;
-  if (ll && ll.isValid()) map.fitBounds(ll.pad(.25), { maxZoom: 17 });
+  if (ll && ll.isValid()) map.fitBounds(ll.pad(.25), { maxZoom: 17, animate: false, padding: [28, 72] });
   beditRender();
 }
 function beditEnd(save) {
