@@ -2774,8 +2774,8 @@ small, .vt-txt small { font-size: 11px; }
 .ex-near div{font-size:16px;margin:6px 0}
 .ex-near strong{color:var(--acc-d);white-space:nowrap}
 .ex-near p{margin:3px 0}
-#ex-show-trip{background:var(--acc-d);color:var(--card);border-radius:12px;width:100%;min-height:42px;margin-top:16px;gap:7px;font-weight:600}
-#ex-show-trip:hover{background:var(--ink)}
+#ex-inside,#ex-show-trip{background:var(--acc-d);color:var(--card);border-radius:12px;width:100%;min-height:42px;margin-top:16px;gap:7px;font-weight:600}
+#ex-inside:hover,#ex-show-trip:hover{background:var(--ink)}
 
 /* Вход и выбор карты */
 #login-atlas,.login-input>svg,.entry-compass,.login-help summary svg{display:none}

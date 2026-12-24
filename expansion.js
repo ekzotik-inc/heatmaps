@@ -352,6 +352,8 @@
       dot.setStyle({weight:4,radius:10});
       const near = c.nearest;
       const gap = near && c.min-near.radius;
+      const contour = a.district ? a.geo?.coordinates :
+        Object.entries(window.HM_UZ_CITIES || {}).find(([name]) => key(name) === key(a.city))?.[1].mp;
       const total = a.sticks+a.cig;
       const share = total ? Math.round(100*a.sticks/total) : 0;
       const population = a.pop == null ? 'Нет данных' : fmt(a.pop);
@@ -394,12 +396,22 @@
             <p>${c.count ? 'В зоне доставки · '+c.count+' '+plural(c.count,'склад','склада','складов') : 'Ни один склад не покрывает центр'}</p>
           </div>` : '<p>Загрузите склады, чтобы оценить покрытие.</p>'}
           ${a.note ? '<small class="ex-source">Население · '+esc(a.note)+'</small>' : ''}
+          ${contour && dataset !== demo ? '<button type="button" id="ex-inside">'+uiIcon('sheet',16)+' Все точки внутри · Excel</button>' : ''}
           ${near && !trial ? '<button type="button" id="ex-show-trip">'+uiIcon('pin',16)+' Показать расстояние до склада</button>' : ''}
         </div>`;
       card.hidden = false;
       card.scrollTop = 0;
       el('city-close').onclick = dismissDetails;
       card.focus({preventScroll:true});
+      if (el('inside')) el('inside').onclick = () => {
+        const zone = { boxes: mpBoxes(contour) };
+        const depots = new Map(dataset.depots.map(d => [key(d.name), d.name]));
+        const rows = dataset.points.filter(p => zoneHas(zone, ...p.pos)).map(p =>
+          [depots.get(p.id), p.code, p.name, ...p.pos, p.city, p.district || '', p.sticks, p.cig]);
+        if (!rows.length) return toast('Внутри границы нет точек отгрузки', 'err');
+        download([['Склад','Код','Точка','Широта','Долгота','Город','Район','Стики','Сигареты'], ...rows],
+          'vse_tochki_' + translit(a.label));
+      };
       if (el('show-trip')) el('show-trip').onclick = () => {
         showMode('measure');
         el('from').selectedIndex = sites.indexOf(near);

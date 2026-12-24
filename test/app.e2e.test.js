@@ -728,6 +728,8 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     const { page } = s;
     await page.waitForFunction(() => !!_updatePollTimer);
     await page.evaluate(() => {
+      myPerms = {};
+      applyRoleUI();
       const ring = (a, b) => [[a, 41], [b, 41], [b, 42], [a, 42], [a, 41]];
       const hole = [[69.4, 41.4], [69.6, 41.4], [69.6, 41.6], [69.4, 41.6], [69.4, 41.4]];
       const zones = [{ id: 'a', name: 'А', mp: [[ring(69, 70), hole]] },
@@ -1152,6 +1154,10 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
       assert.match(await page.innerText('#ex-msg'), /Личный файл.*Точек 1/);
       await page.fill('#ex-search', 'Ташкент');
       assert.equal(await page.locator('.ex-area:visible').count(), 1);
+      await page.locator('.ex-area:visible').click();
+      const [inside] = await Promise.all([page.waitForEvent('download'), page.click('#ex-inside')]);
+      assert.match(inside.suggestedFilename(), /vse_tochki_tashkent.*\.xlsx/);
+      await page.keyboard.press('Escape');
       await page.selectOption('#ex-kind', { index: 1 });
       assert.equal(await page.locator('.ex-area').count(), 12);
       await page.click('#ex-plan');
