@@ -97,7 +97,7 @@
     app.prepend(panel);
     panel.innerHTML = `
       <header><span class="ex-logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m3 11 13-7 13 7-13 7Z" fill="currentColor"/><path d="m3 16 13 7 13-7M3 22l13 7 13-7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg></span><div><h1>Дистрибуция</h1><small>Узбекистан</small></div>
-        ${multiple ? '<button id="ex-maps">Карты</button>' : ''}<button id="ex-exit" aria-label="Выйти" title="Выйти"><svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m-1-9h12m-5-5 5 5-5 5"/></svg></button></header>
+        ${multiple ? '<button id="ex-maps">Карты</button>' : ''}<hm-theme></hm-theme><button id="ex-exit" aria-label="Выйти" title="Выйти"><svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m-1-9h12m-5-5 5 5-5 5"/></svg></button></header>
       <div id="ex-scroll">
         <p id="ex-msg" role="status">Загружаем данные…</p>
         <div id="ex-content" hidden>

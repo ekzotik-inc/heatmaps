@@ -278,29 +278,20 @@ function ourPts() {
   return out;
 }
 
-/* Сколько наших точек в выбранном городе. У слоёв точек нет колонки города,
-   поэтому определяем по ближайшему центру и только в пределах 60 км — иначе
-   точки другого региона приписались бы городу. */
-function ourPtsInCity(c) {
-  if (!c || !CC[c]) return 0;
-  let n = 0;
-  for (const r of ourPts()) {
-    if (cityOf(r.lat, r.lon) === c && hav(r.lat, r.lon, CC[c][0], CC[c][1]) < 60000) n++;
-  }
-  return n;
-}
-
 // City config is PER-MAP (Узбекистан, Кыргызстан, Монголия) — see COUNTRIES /
 // applyCountry() below. Declared here so cityOf()/renderCityInfo() can
 // reference them; actual values are set when a map is chosen (start of startApp).
 let CITIES = [], CITY_STATS = {}, CC = {};
 let SMOKE_M = 0.194, SMOKE_F = 0.009, SMOKE_AVG = (SMOKE_M + SMOKE_F) / 2;
 let WAGE_UNIT = 'млн', WAGE_CUR = 'сум/мес (2025)';
-function cityOf(lat, lon) {
+function cityOf(lat, lon, local = false) {
   let best = CITIES[0], bd = 1e9;
   // На широте Монголии градус долготы существенно короче градуса широты.
   const scale = COUNTRY === 'mn' ? Math.cos(lat * Math.PI / 180) : 1;
-  for (const c in CC) {
+  // Existing imports group points by branch. Extra search results must not
+  // reassign them to smaller neighbouring towns.
+  const centers = COUNTRY === 'uz' && !local ? UZ_CENTERS : CC;
+  for (const c in centers) {
     const d = (lat - CC[c][0]) ** 2 + ((lon - CC[c][1]) * scale) ** 2;
     if (d < bd) { bd = d; best = c; }
   }
@@ -311,16 +302,14 @@ function cityOf(lat, lon) {
 // rule as the city summary and keep a 60 km guard against cross-city bleed.
 function pointInCity(r, c) {
   if (!c || !CC[c] || !r) return !c;
-  return cityOf(r.lat, r.lon) === c && hav(r.lat, r.lon, CC[c][0], CC[c][1]) < 60000;
+  return cityOf(r.lat, r.lon, COUNTRY === 'uz' && !UZ_CENTERS[c]) === c && hav(r.lat, r.lon, CC[c][0], CC[c][1]) < 60000;
 }
 
 /* ── ОХВАТ ГОРОДА: город или город + область ─────────────────────────────
    Правило «ближайший центр» относит к городу и его окрестности. Для режима
    «только город» берём НАСТОЯЩИЕ границы, а не радиус:
-   - Ташкент — объединение полигонов районов из `/data` (те же, что рисует
-     кнопка «Районы»);
-   - Самарканд, Андижан, Коканд, Фергана, Бухара — административные границы
-     из OpenStreetMap, файл `city-bounds.js` (`window.HM_CITY_BOUNDS`).
+   - городские контуры OpenStreetMap из city-bounds.js;
+   - резерв для Ташкента — полигоны районов из /data.
    Режим один на все выбранные города, у которых граница есть; остальные
    выбранные города фильтруются как раньше. */
 const TSHK = 'Ташкент';
@@ -375,10 +364,10 @@ function ringWithBox(ring) {
 const _cityRings = new Map();
 function cityRings(c) {
   if (COUNTRY !== 'uz') return [];
-  if (c === TSHK) return tashkentRings();
+  const src = window.HM_UZ_CITIES?.[c]?.mp;
+  if (!src && c === TSHK) return tashkentRings();
   if (_cityRings.has(c)) return _cityRings.get(c);
-  const src = (window.HM_CITY_BOUNDS || {})[c];
-  const out = Array.isArray(src) ? src.filter(r => Array.isArray(r) && r.length >= 4).map(ringWithBox) : [];
+  const out = (src || []).map(([ring, ...holes]) => ({ ...ringWithBox(ring), holes }));
   _cityRings.set(c, out);
   return out;
 }
@@ -388,13 +377,14 @@ const _cityProperCache = new Map();
 function inCityProper(c, lat, lon) {
   const rings = cityRings(c);
   if (!rings.length) return null;            // границ нет — решает вызывающий
-  const key = c + '|' + lat.toFixed(5) + '|' + lon.toFixed(5);
+  if (!rings.some(r => lat >= r.minLat && lat <= r.maxLat && lon >= r.minLon && lon <= r.maxLon)) return false;
+  const key = c + '|' + lat + '|' + lon;
   const hit = _cityProperCache.get(key);
   if (hit !== undefined) return hit;
   let inside = false;
   for (const r of rings) {
     if (lat < r.minLat || lat > r.maxLat || lon < r.minLon || lon > r.maxLon) continue;
-    if (pointInRing(lat, lon, r.ring)) { inside = true; break; }
+    if (pointInRing(lat, lon, r.ring) && !r.holes?.some(h => pointInRing(lat, lon, h))) { inside = true; break; }
   }
   _cityProperCache.set(key, inside);
   return inside;
@@ -408,7 +398,7 @@ function cityHolds(r, c) {
     const v = inCityProper(c, +r.lat, +r.lon);
     if (v !== null) return v;
   }
-  if (r.fil) return r.fil === c;
+  if (r.fil && (COUNTRY !== 'uz' || UZ_CENTERS[c])) return r.fil === c;
   return pointInCity(r, c);
 }
 function recInCities(r) {
@@ -2525,7 +2515,7 @@ function focusCityView(pulse = true) {
   }
 
   map.stop();
-  const pts = selectedFramePoints();
+  const pts = cityScope === 'city' && citiesWithBounds(selectedCities).length ? cityFrameBounds() : selectedFramePoints();
   const opts = { duration: .62, easeLinearity: .18, animate: true };
   window.requestAnimationFrame(() => {
     if (!hasCityFilter() || allCitiesSelected()) {
@@ -2628,6 +2618,7 @@ function hoverMenu(o) {
   trigger.addEventListener('pointerleave', () => { clearTimeout(openT); openT = 0; });
   // Клик по кнопке открытого наведением меню закрепляет его, а не закрывает.
   trigger.addEventListener('click', e => {
+    clearTimeout(openT); openT = 0;
     if (managed && !pinned && o.isOpen()) { e.preventDefault(); e.stopImmediatePropagation(); pin(); }
     else if (!o.isOpen()) stop();   // откроется кликом — это не наше меню
   }, true);
@@ -2849,7 +2840,40 @@ function setCityPopover(open, focusSearch = true) {
   if (open && focusSearch) window.setTimeout(() => document.getElementById('city-filter-search')?.focus(), 0);
 }
 
+// Separate SVG pane keeps the casing sharp above heat and below clickable markers.
+const cityOutlines = L.layerGroup().addTo(map);
+const cityPane = map.createPane('cityOutline');
+cityPane.style.zIndex = '450';
+cityPane.style.pointerEvents = 'none';
+const cityRenderer = L.svg({ pane: 'cityOutline' });
+let outlineKey = '';
+function drawCityOutlines() {
+  const names = COUNTRY === 'uz' ? selectedCities : [];
+  const key = names.join('|');
+  if (key === outlineKey) return;
+  outlineKey = key;
+  cityOutlines.clearLayers();
+  for (const name of names) {
+    const city = window.HM_UZ_CITIES?.[name];
+    if (!city) continue;
+    if (city.mp) {
+      const rings = llswap(city.mp);
+      const opts = { interactive: false, renderer: cityRenderer, pane: 'cityOutline', smoothFactor: .5,
+        dashArray: city.kind === 'built' ? '6 4' : null };
+      L.polygon(rings, { ...opts, color: '#fff', weight: 4, opacity: .9, fill: false }).addTo(cityOutlines);
+      L.polygon(rings, { ...opts, color: '#eb4249', weight: 2, opacity: 1, fillOpacity: .035 }).addTo(cityOutlines);
+    }
+    if (names.length === 1) {
+      const detail = { built: 'жилая застройка', center: 'граница недоступна' }[city.kind];
+      L.tooltip({ permanent: true, direction: 'top', className: 'city-outline-label', opacity: 1 })
+        .setLatLng(city.center).setContent(esc(name) + (detail ? '<br>' + detail : '')).addTo(cityOutlines);
+    }
+  }
+}
+
 function updateCityFilterSummary() {
+  drawCityOutlines();
+  buildTshkScopeUI();
   const label = document.getElementById('city-filter-label');
   const count = document.getElementById('city-filter-count');
   if (label) {
@@ -2879,15 +2903,18 @@ function scheduleCityFilterUpdate() {
 }
 
 function toggleCitySelection(name) {
+  if (!citiesWithBounds(selectedCities).length && cityScopeAvailable(name)) cityScope = 'city';
   const next = selectedCities.includes(name)
     ? selectedCities.filter(c => c !== name)
     : [...selectedCities, name];
   selectedCities = canonicalCities(next);
-  buildTshkScopeUI();
   updateCityFilterSummary();
   scheduleCityFilterUpdate();
 }
 
+function citySearchKey(text) {
+  return text.toLowerCase().replace(/['‘’ʻʼ`\s-]/gu, '').replace(/ё/g, 'е');
+}
 function bindCityFilter() {
   if (cityFilterBound) return;
   cityFilterBound = true;
@@ -2901,12 +2928,23 @@ function bindCityFilter() {
     scheduleCityFilterUpdate();
   });
   document.getElementById('city-filter-search')?.addEventListener('input', e => {
-    const q = e.target.value.trim().toLocaleLowerCase('ru');
+    const q = citySearchKey(e.target.value);
     document.querySelectorAll('#seg-city [data-city-option]:not([data-city-option="__all__"])').forEach(b => {
       const city = b.dataset.cityOption;
       const aliases = CITY_STATS[city]?.aliases || '';
-      b.hidden = !(city + ' ' + aliases).toLocaleLowerCase('ru').includes(q);
+      const local = COUNTRY === 'uz' ? window.HM_UZ_CITIES?.[city]?.aliases : '';
+      b.hidden = ![city, aliases, local].some(v => citySearchKey(v || '').includes(q));
     });
+    document.getElementById('seg-city').scrollTop = 0;
+  });
+  document.getElementById('city-filter-search')?.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    const matches = document.querySelectorAll('#seg-city [data-city-option]:not([hidden]):not([data-city-option="__all__"])');
+    if (matches.length === 1) {
+      e.preventDefault();
+      matches[0].click();
+      document.getElementById('city-filter-trigger')?.focus();
+    }
   });
   document.addEventListener('click', e => {
     const wrap = document.getElementById('city-filter');
@@ -2938,16 +2976,23 @@ function buildCityUI() {
     b.setAttribute('aria-pressed', all ? String(!hasCityFilter()) : String(selectedCities.includes(val)));
     b.innerHTML = `<span>${esc(lab)}</span>`;
     b.addEventListener('click', () => {
-      if (all) selectedCities = [];
-      else toggleCitySelection(val);
-      updateCityFilterSummary();
-      if (all) scheduleCityFilterUpdate();
+      if (all) {
+        selectedCities = [];
+        updateCityFilterSummary();
+        scheduleCityFilterUpdate();
+      } else toggleCitySelection(val);
+      const search = document.getElementById('city-filter-search');
+      if (COUNTRY === 'uz' && search?.value) {
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        setCityPopover(false);
+      }
     });
     el.appendChild(b);
   };
   mk('', 'Все города', true);
-  CITIES.forEach(c => mk(c, c));
-  buildTshkScopeUI();
+  const options = COUNTRY === 'uz' ? [...CITIES].sort((a, b) => a.localeCompare(b, 'ru')) : CITIES;
+  options.forEach(c => mk(c, c));
   bindCityFilter();
   updateCityFilterSummary();
 }
@@ -2960,6 +3005,8 @@ function buildTshkScopeUI() {
   if (!box) return;
   const bounded = citiesWithBounds(selectedCities);
   const show = bounded.length > 0;
+  const region = box.querySelector('[data-tshk="region"]');
+  if (region) region.textContent = COUNTRY === 'uz' ? 'С окрестностями' : 'Город + область';
   box.hidden = !show;
   if (!show) return;
   const label = box.querySelector('.city-scope-label');
@@ -2968,7 +3015,8 @@ function buildTshkScopeUI() {
   if (!note) { note = document.createElement('span'); note.className = 'city-scope-note'; box.appendChild(note); }
   const rest = selectedCities.filter(c => !bounded.includes(c));
   note.textContent = [
-    bounded.length > 1 ? 'Применяется к: ' + bounded.join(', ') + '.' : '',
+    'Контуры © OpenStreetMap.',
+    ...bounded.filter(c => window.HM_UZ_CITIES?.[c]?.kind === 'built').map(c => c + ' — контур жилой застройки.'),
     rest.length ? `${rest.join(', ')} — без границ города, учитываются с окрестностями.` : '',
   ].filter(Boolean).join(' ');
   note.hidden = !note.textContent;
@@ -2981,7 +3029,6 @@ function buildTshkScopeUI() {
     btn.addEventListener('click', () => {
       if (cityScope === btn.dataset.tshk) return;
       cityScope = btn.dataset.tshk;
-      buildTshkScopeUI();
       updateCityFilterSummary();
       scheduleCityFilterUpdate();
     });
@@ -3317,9 +3364,13 @@ function applyCountry(mapId) {
   SMOKE_AVG = maleShare * SMOKE_M + (1 - maleShare) * SMOKE_F;
   WAGE_UNIT = co.wageUnit; WAGE_CUR = co.wageCur;
   CITIES = Object.keys(co.centers);
+  if (COUNTRY === 'uz') {
+    CITIES.push(...Object.keys(window.HM_UZ_CITIES || {}).filter(c => !co.centers[c]));
+  }
   selectedCities = canonicalCities(selectedCities);
   CC = {};
   CITIES.forEach(c => {
+    if (!co.centers[c]) { CC[c] = window.HM_UZ_CITIES[c].center; return; }
     const a = (COUNTRY === 'uz' && DATA.cig && DATA.cig.recs) ? DATA.cig.recs.filter(s => s.fil === c) : [];
     CC[c] = a.length
       ? [a.reduce((x, s) => x + s.lat, 0) / a.length, a.reduce((x, s) => x + s.lon, 0) / a.length]
@@ -3331,7 +3382,7 @@ function selectedStats() {
   if (selectedCities.length === 1) return CITY_STATS[selectedCities[0]] || null;
   if (!selectedCities.length) return null;
   const rows = selectedCities.map(c => CITY_STATS[c]).filter(Boolean);
-  if (!rows.length) return null;
+  if (rows.length !== selectedCities.length) return null;
   const pop = rows.reduce((sum, r) => sum + r.pop, 0);
   const adult = rows.reduce((sum, r) => sum + r.pop * r.adult, 0) / pop;
   const wage = rows.reduce((sum, r) => sum + r.pop * r.wage, 0) / pop;
@@ -3364,7 +3415,7 @@ function renderCityInfo() {
   const fmt = n => Math.round(n).toLocaleString('ru-RU');
 
   // live-метрика: число наших точек в выбранном наборе городов
-  const ownN = selectedCities.reduce((sum, c) => sum + ourPtsInCity(c), 0);
+  const ownN = ourPts().filter(recInCities).length;
 
   let html = '';
   if (s) {
@@ -3395,7 +3446,7 @@ function renderCityInfo() {
     <div class="ci-card">
       <div class="ci-head"><div>
         <div class="ci-city">${esc(selectedCityLabel())}</div>
-        <div class="ci-region">нет справочных данных по этому городу</div>
+        <div class="ci-region">${selectedCities.length > 1 ? 'Нет данных по части городов' : 'Нет справочных данных по этому городу'}</div>
       </div></div>
     </div>`;
   }

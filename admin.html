@@ -6,13 +6,14 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <title>Админ · Тепловая карта</title>
   <meta name="theme-color" content="#097382"/>
-  <meta name="color-scheme" content="light"/>
+  <meta name="color-scheme" content="light dark"/>
+  <script src="theme.js?v=20261227a"></script>
   <meta name="robots" content="noindex, nofollow"/>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23097382'/%3E%3Cpath d='M12 4.5 5.5 7v5c0 4 3 6.5 6.5 7.5 3.5-1 6.5-3.5 6.5-7.5V7z' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"/>
-  <link rel="stylesheet" href="style.css?v=20261225b"/>
+  <link rel="stylesheet" href="style.css?v=20261227a"/>
   <link rel="stylesheet" href="admin.css?v=20261224b"/>
 </head>
 <body class="admin-page">
@@ -23,7 +24,7 @@
 <div id="ad-login" class="a-login" hidden>
   <form class="a-login-card" id="ad-login-form" autocomplete="on">
     <span class="a-logo" aria-hidden="true"></span>
-    <h1>Админ панель</h1>
+    <hm-theme></hm-theme><h1>Админ панель</h1>
     <p id="ad-login-sub">Войдите под учёткой владельца</p>
     <label class="a-field"><span>Логин</span><input type="text" class="mf-input" id="ad-user" autocomplete="username" required/></label>
     <label class="a-field"><span>Пароль</span><input type="password" class="mf-input" id="ad-pass" autocomplete="current-password" required/></label>
@@ -38,6 +39,7 @@
     <div class="a-brand"><span class="a-logo" aria-hidden="true"></span><div><b>Админ панель</b><small>Тепловая карта</small></div></div>
     <nav class="a-nav" id="a-nav" aria-label="Разделы"></nav>
     <div class="a-side-foot">
+      <hm-theme></hm-theme>
       <a class="a-btn ghost wide" href="index.html" id="a-tomap"></a>
       <div class="a-me"><span class="a-av" id="a-me-av" aria-hidden="true"></span><div><b id="a-me-name"></b><small>Админ</small></div>
         <button type="button" class="a-icon-btn" id="ad-logout" title="Выйти" aria-label="Выйти"></button></div>

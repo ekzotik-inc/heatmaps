@@ -34,7 +34,7 @@
 }
 /* Рабочий стол — та же палитра, что и у формы входа. */
 @media (min-width:781px) {
-  body {
+  html:not([data-theme=light]) body {
     color-scheme:dark;
     --bg:#0b1b2d; --side-bg:#10263b; --side-bg2:#142e45;
     --card:#10283e; --card2:#18344c; --line:#233f56; --line2:#34516a;
@@ -3182,3 +3182,62 @@ small, .vt-txt small { font-size: 11px; }
 #ad-rows small { display: block; color: var(--mut); font-size: 11px; }
 #ad-footer { color: var(--mut); font-size: 11px; padding-top: 4px; border-top: 1px solid var(--line); }
 #ad-info { margin-right: auto; }
+
+/* Panel theme is independent of cartographic colours and layer data. */
+hm-theme { display:inline-flex; flex:none; }
+hm-theme .theme-button,#expansion hm-theme .theme-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:0; height:34px;
+  min-width:34px; min-height:34px; color:var(--mut); background:var(--card);
+  cursor:pointer; border:1px solid var(--line2); border-radius:11px; font:600 13px Inter,sans-serif;
+}
+hm-theme .theme-button:hover,#expansion hm-theme .theme-button:hover { background:var(--acc-l);color:var(--acc-d); }
+hm-theme span { display:none; }
+#auth-screen > hm-theme { position:absolute; top:20px; right:24px; z-index:4; }
+#auth-screen hm-theme button,.admin-page hm-theme button { padding:0 13px; }
+#auth-screen hm-theme span,.admin-page hm-theme span { display:inline; }
+.a-side-foot hm-theme button { flex:1; }
+#expansion header:has(#ex-maps) { gap:7px; padding-inline:14px; }
+#expansion header:has(#ex-maps) h1 { font-size:17px; }
+@media (min-width:781px) {
+  html[data-theme=light] body {
+    color-scheme:light; --on-accent:#fff; --acc:#087e8b; --acc-d:#086a76; --glass:rgba(255,255,255,.97);
+    --line2:#dce5ee; --rail:#c9d5e3; --elevated:#20374b;
+  }
+  html[data-theme=light] :is(#app,body.admin-page) { background:var(--bg); }
+  html[data-theme=light] :is(#side,#expansion) { background:var(--side-bg); }
+  html[data-theme=light] :is(.create-btn:not(.ghost),.addr-act:not(.ghost),.modal-btn.primary,.btn:not(.ghost)) {
+    background:var(--acc-d);border-color:var(--acc-d);color:white;
+  }
+  html[data-theme=light] #app .cbx:not(.on),html[data-theme=light] .admin-page .cbx:not(.on) { background:#c9d5e3; }
+  html[data-theme=light] #layer-legend { background:var(--glass);border-color:var(--line2); }
+  html[data-theme=light] #layer-legend :is(.legend-title,.legend-name) { color:var(--ink); }
+  html[data-theme=light] #layer-legend :is(.legend-head,.legend-count,.map-scale) { color:var(--mut); }
+  html[data-theme=light] #layer-legend :is(.radius-mode,.legend-reset) { color:var(--acc-d); }
+  html[data-theme=light] #layer-legend button:hover { background:var(--acc-l); }
+  html[data-theme=light] :is(#ex-summary,#ex-city header,#ex-welcome .ex-hero) { background:var(--card2); color:var(--ink); }
+  html[data-theme=light] #auth-screen:not(.hidden) { background:linear-gradient(115deg,#d1ebee,#f2f6fa 68%); }
+  html[data-theme=light] #auth-screen .auth-card {
+    --ink:#142b41; --mut:#51667b; --dim:#64778b; --acc-d:#056d77; --card:#fff; --card2:#f3f7fa;
+    --line2:#cddce7; --acc-l:#daf3f2; color-scheme:light; background:white;box-shadow:0 20px 65px #23486118;
+  }
+  html[data-theme=light] #auth-screen input { background:var(--card2); }
+  html[data-theme=light] #auth-screen input:is(:autofill,:-webkit-autofill) { box-shadow:inset 0 0 0 100px var(--card2); }
+  html[data-theme=light] #auth-screen .country-card:disabled { background:var(--card2);border-color:var(--line2); }
+  html[data-theme=light] :is(#auth-err,#auth-caps) { color:#a83535; }
+  html[data-theme=light] #login-atlas { --card:#102e43; --ink:#fff; --acc-l:#324e64; --line2:#38566d; }
+  html[data-theme=light] .atlas-scene text { fill:#143a50;stroke:#e7f5f6; }
+  html[data-theme=light] .uz-region { fill:#13878d;stroke:#13878d; }
+  html[data-theme=light] .atlas-switch button:hover { background:#c7eff1; }
+}
+#map .city-outline-label {
+  background:#fff; color:#17293c; border:none; border-radius:9px; padding:6px 10px;
+  box-shadow:0 2px 10px #18253b26; text-align:center; font:600 13px/1.4 Inter,sans-serif;
+  pointer-events:none;
+}
+#map .city-outline-label::before { border-top-color:white; }
+@media(min-width:781px) {
+  #city-filter-popover { max-height:calc(100vh - 102px); overflow:auto; }
+  #city-filter-popover .cities { max-height:min(320px,36vh); }
+}
+.a-login-card .a-logo { grid-area:1 / 1; }
+.a-login-card hm-theme { grid-area:1 / 1; justify-self:end; align-self:center; }

@@ -924,6 +924,37 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
     await s.close();
   });
 
+  await t.test('UZ cities search, outlines, reset and persisted theme', async () => {
+    const s = await open('viewer');
+    const { page } = s;
+    await page.waitForFunction(() => !!_updatePollTimer);
+    await page.click('#side hm-theme button');
+    assert.equal(await page.evaluate(() => localStorage.getItem('hm_theme')), 'light');
+    assert.deepEqual(await page.evaluate(() => [
+      CITIES.length, citiesWithBounds(CITIES).length,
+      CITIES.filter(c => cityScopeAvailable(c) && !inCityProper(c, ...window.HM_UZ_CITIES[c].center)),
+    ]), [120, 119, []]);
+    await page.click('#city-filter-trigger');
+    for (const query of ['Янгиюсь', 'Янгийўл', 'Yangiyo‘l', 'Янгиюль']) {
+      await page.fill('#city-filter-search', query);
+      assert.equal(await page.isVisible('[data-city-option="Янгиюль"]'), true);
+    }
+    await page.press('#city-filter-search', 'Enter');
+    await page.waitForFunction(() => map.getZoom() >= 11 && !map._animatingZoom);
+    assert.deepEqual(await page.evaluate(() => [
+      selectedCities, cityScope, cityOutlines.getLayers().length,
+      recInCities({ lat: 41.121, lon: 69.06, fil: 'Ташкент' }),
+      recInCities({ lat: 41.31, lon: 69.28, fil: 'Ташкент' }),
+    ]), [['Янгиюль'], 'city', 3, true, false]);
+    await page.click('#city-filter-trigger');
+    await page.click('#city-filter-clear');
+    assert.equal(await page.evaluate(() => cityOutlines.getLayers().length), 0);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+    assert.deepEqual(s.errors, []);
+    await s.close();
+  });
+
   await t.test('admin signs in and the map starts without page errors', async () => {
     const s = await open('boss');
     assert.deepEqual(s.errors, []);
