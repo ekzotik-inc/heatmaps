@@ -2873,6 +2873,7 @@ function drawCityOutlines() {
 
 function updateCityFilterSummary() {
   drawCityOutlines();
+  syncCityExport();
   buildTshkScopeUI();
   const label = document.getElementById('city-filter-label');
   const count = document.getElementById('city-filter-count');
@@ -4306,6 +4307,13 @@ function syncBoundsBadge() {
   badge.textContent = n ? String(n) : '';
 }
 function zonesWord(n) { return `${n} ${plural(n, 'зона', 'зоны', 'зон')}`; }
+function syncCityExport() {
+  const button = document.querySelector('[data-city-export]');
+  if (!button) return;
+  const available = COUNTRY === 'uz' && selectedCities.length && selectedCities.every(c => window.HM_UZ_CITIES?.[c]?.mp);
+  button.hidden = !available;
+  if (available) button.querySelector('span').textContent = 'Все точки внутри · ' + selectedCityLabel();
+}
 function buildBoundsUI() {
   const box = document.getElementById('bounds-ui');
   if (!box) return;
@@ -4313,17 +4321,23 @@ function buildBoundsUI() {
   const admin = isAdmin();
   const dists = cityDistricts();
   // editKey — у зон слоя, который можно править: цвет, имя, форма, удаление.
-  const zoneRow = (key, name, color, editKey) => `
+  const exportZones = new Map();
+  const zoneRow = (key, name, color, editKey, zone) => {
+    exportZones.set(key, { ...zone, name });
+    return `
     <div class="bz-zone${sel.has(key) ? ' on' : ''}">
       ${editKey ? `<label class="bz-zcol" style="--c:${color}" title="Цвет зоны"><input type="color" data-bzzcol="${esc(editKey)}" value="${color}" aria-label="Цвет зоны «${esc(name)}»"/></label>` : ''}
       <button type="button" class="bz-zbtn" data-bzsel="${esc(key)}" aria-pressed="${sel.has(key)}" title="${sel.has(key) ? 'Снять выбор' : 'Выбрать'}">${editKey ? '' : `<i style="--c:${color}"></i>`}<span>${esc(name)}</span></button>
+      <button type="button" class="lc-ic" data-zone-export="${esc(key)}" title="Выгрузить все точки внутри в Excel" aria-label="Все точки внутри «${esc(name)}» в Excel">${uiIcon('sheet', 15)}</button>
       ${editKey ? `<button type="button" class="lc-ic" data-bzzren="${esc(editKey)}" title="Переименовать зону" aria-label="Переименовать зону «${esc(name)}»">${uiIcon('pencil', 13)}</button>
       <button type="button" class="lc-ic" data-bzzedit="${esc(editKey)}" title="Изменить форму на карте" aria-label="Изменить форму зоны «${esc(name)}»">${uiIcon('shape', 14)}</button>
       <button type="button" class="lc-ic" data-bzzdel="${esc(editKey)}" title="Удалить зону" aria-label="Удалить зону «${esc(name)}»">${uiIcon('x', 13)}</button>` : ''}
     </div>`;
+  };
   const allSel = keys => keys.length && keys.every(k => sel.has(k));
   const pickAll = (id, keys) => keys.length ? `<button type="button" class="lc-link" data-bzall="${esc(id)}">${allSel(keys) ? 'Снять выбор' : 'Выбрать все'}</button>` : '<span></span>';
-  let html = `<div class="bz-head"><span>Нажмите на одну или несколько территорий. Их площадь появится в легенде карты.</span></div>`;
+  let html = `<div class="bz-head"><span>Нажмите значок ${uiIcon('sheet', 13)} рядом с зоной, чтобы скачать все точки внутри неё в Excel. Учитываются и скрытые слои.</span>
+    <button type="button" class="create-btn ghost bz-export" data-city-export hidden>${uiIcon('sheet', 14)}<span></span></button></div>`;
 
   if (dists.length) {
     const keys = dists.map(f => 'city:' + f.ru);
@@ -4342,7 +4356,7 @@ function buildBoundsUI() {
         <div class="lc-tools"><button type="button" class="lc-ic lc-more" data-bzmore="city" title="Список территорий" aria-label="Список территорий" aria-expanded="${open}">${uiIcon('chevron')}</button></div>
       </div>
       <div class="lc-body">
-        <div class="bz-zones">${dists.map(f => zoneRow('city:' + f.ru, f.ru, incCol[f.tier] || '#12ADC1', '')).join('')}</div>
+        <div class="bz-zones">${dists.map(f => zoneRow('city:' + f.ru, f.ru, incCol[f.tier] || '#12ADC1', '', f)).join('')}</div>
         <div class="lc-foot"><span></span>${pickAll('city', keys)}</div>
       </div>
     </div>`;
@@ -4372,7 +4386,7 @@ function buildBoundsUI() {
         </div>
       </div>
       <div class="lc-body">
-        ${l.zones.length ? `<div class="bz-zones">${l.zones.map(z => zoneRow(l.id + ':' + z.id, z.name, boundColor(z.color || col), edit ? l.id + ':' + z.id : '')).join('')}</div>`
+        ${l.zones.length ? `<div class="bz-zones">${l.zones.map(z => zoneRow(l.id + ':' + z.id, z.name, boundColor(z.color || col), edit ? l.id + ':' + z.id : '', z)).join('')}</div>`
           : `<div class="bz-none">Зон нет${edit ? ' — нажмите «+» и обведите участок на карте' : ''}.</div>`}
         <div class="lc-foot"><span></span>${pickAll(l.id, keys)}</div>
       </div>
@@ -4423,6 +4437,14 @@ function buildBoundsUI() {
   box.innerHTML = html;
   if (typed && box.querySelector('#bz-new-name')) box.querySelector('#bz-new-name').value = typed;
 
+  syncCityExport();
+  box.querySelector('[data-city-export]').addEventListener('click', e => {
+    const cities = selectedCities.map(name => ({ name, mp: window.HM_UZ_CITIES[name].mp }));
+    exportZonePoints(e.currentTarget, cities);
+  });
+  box.querySelectorAll('[data-zone-export]').forEach(btn => btn.addEventListener('click', () => {
+    exportZonePoints(btn, [exportZones.get(btn.dataset.zoneExport)]);
+  }));
   const toggleOpen = id => { if (_bzOpen.has(id)) _bzOpen.delete(id); else _bzOpen.add(id); buildBoundsUI(); };
   box.querySelectorAll('[data-bzmore]').forEach(el => el.addEventListener('click', () => toggleOpen(el.dataset.bzmore)));
   box.querySelectorAll('[data-bzvis]').forEach(el => {
@@ -4576,13 +4598,17 @@ function boundsStatusHtml() {
   const area = nAct ? ' · ' + fmtArea(activeBoundZones().reduce((a, z) => a + zoneArea(z.mp), 0)) +
     (sms.length ? ' · ≈ ' + fmtPeople(sms.reduce((a, x) => a + x.n, 0)) + ' курильщиков 21+' : '') : '';
   return `Выбрано: ${zonesWord(nAll)}${nAct && nAct < nAll ? ` (на карте ${nAct})` : ''}${area}${what} <button type="button" class="lc-link" data-bzclear>Сбросить</button>` +
-    (nAct ? `<button type="button" class="create-btn ghost bz-export" data-bzexport>${uiIcon('sheet', 14)} Выгрузить точки ${boundFilter.mode === 'out' ? 'снаружи' : 'внутри'} выбранных в Excel</button>` : '');
+    (nAct ? `<button type="button" class="create-btn bz-export" data-bzexport-all>${uiIcon('sheet', 14)} Все точки внутри · Excel</button>
+      <span>Все слои в выбранных видимых зонах, без фильтра городов</span>
+      <button type="button" class="create-btn ghost bz-export" data-bzexport>${uiIcon('sheet', 14)} По фильтрам · ${boundFilter.mode === 'out' ? 'снаружи' : 'внутри'} · Excel</button>` : '');
 }
 function wireBoundsStatus(box) {
   const clr = box.querySelector('[data-bzclear]');
   if (clr) clr.addEventListener('click', () => { boundSel = []; _bzNew = ''; boundsChanged(); });
   const xls = box.querySelector('[data-bzexport]');
-  if (xls) xls.addEventListener('click', exportZonePoints);
+  if (xls) xls.addEventListener('click', () => exportZonePoints(xls));
+  const all = box.querySelector('[data-bzexport-all]');
+  if (all) all.addEventListener('click', () => exportZonePoints(all, activeBoundZones()));
 }
 function syncBoundsStatus() {
   const st = document.querySelector('#bz-filter .bz-status');
@@ -5914,23 +5940,32 @@ async function exportLayerXlsx(kind, id) {
    — точки вне всех выбранных (лист «Районы»: какие районы исключены, их
    площадь и сколько точек каждого слоя осталось снаружи). Затем по листу на
    каждый включённый слой с его колонками. Фильтр городов учитывается. */
-async function exportZonePoints() {
-  const zones = activeBoundZones();
+// Explicit contours always export the interior of every accessible layer.
+async function exportZonePoints(button, contours) {
+  const zones = contours ? contours.map(z => ({ ...z, boxes: z.boxes || mpBoxes(z.mp) })) : activeBoundZones();
   if (!zones.length) { toast('Сначала выберите районы на карте', 'err'); return; }
-  const outside = boundFilter.mode === 'out';
+  const outside = !contours && boundFilter.mode === 'out';
+  const hk = heatKeys.filter(k => DS[k] && (contours || DS[k].visible));
+  const points = customPtLayers.filter(l => contours || l.visible);
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   try {
     await ensureSheetLibs();
-    const hk = heatKeys.filter(k => DS[k] && DS[k].visible);
-    if (hk.length) await ensureLayerRecords(hk);
+    if (hk.length) {
+      await ensureLayerRecords(hk);
+      // The map can render the first chunk, but Excel needs every row.
+      await Promise.all(hk.map(k => DS[k]?._recordsLoad));
+      if (hk.some(k => !DS[k]?._recordsLoaded)) throw new Error('Incomplete layer');
+    }
     const layers = hk.map(k => ({ kind: 'heat', layer: DS[k] }))
-      .concat(customPtLayers.filter(l => l.visible).map(l => ({ kind: 'pt', layer: l })));
+      .concat(points.map(layer => ({ kind: 'pt', layer })));
     const zonesOf = r => zones.filter(z => zoneHas(z, +r.lat, +r.lon));
     const perZone = zones.map(() => layers.map(() => 0));
     const sheets = [];
     layers.forEach(({ kind, layer }, li) => {
       const hits = [];
       (layer.recs || []).forEach(r => {
-        if (!recInCities(r)) return;
+        if (!contours && !recInCities(r)) return;
         const zs = zonesOf(r);
         if (outside ? zs.length : !zs.length) return;
         zs.forEach(z => { perZone[zones.indexOf(z)][li]++; });
@@ -5941,7 +5976,7 @@ async function exportZonePoints() {
       sheets.push({ kind, layer, recs: hits.map(h => h.r), tail: outside ? null : { head: 'Район', val: r => byRec.get(r) || '' } });
     });
     if (!sheets.length) {
-      toast(outside ? 'Вне выбранных районов нет точек включённых слоёв' : 'В выбранных районах нет точек включённых слоёв', 'err', 3500);
+      toast(contours ? 'Внутри выбранных границ нет точек' : outside ? 'Вне выбранных районов нет точек включённых слоёв' : 'В выбранных районах нет точек включённых слоёв', 'err', 3500);
       return;
     }
     const used = new Set();
@@ -5966,13 +6001,18 @@ async function exportZonePoints() {
     sum['!cols'] = sumHead.map((c, i) => ({ wch: i ? Math.max(12, String(c).length + 2) : 30 }));
     XLSX.utils.book_append_sheet(wb, sum, sheetName('Районы', used));
     sheets.forEach(sh => XLSX.utils.book_append_sheet(wb, layerSheet(sh.kind, sh.layer, sh.recs, sh.tail || undefined), sheetName(sh.layer.name, used)));
-    saveXlsx(wb, `${outside ? 'tochki_vne_rayonov' : 'tochki_v_rayonah'}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    const prefix = contours ? 'vse_tochki_' + (zones.length === 1 ? translit(zones[0].name) : 'v_granitsah')
+      : outside ? 'tochki_vne_rayonov' : 'tochki_v_rayonah';
+    saveXlsx(wb, `${prefix}_${new Date().toISOString().slice(0, 10)}.xlsx`);
     const n = sheets.reduce((a, sh) => a + sh.recs.length, 0);
     const where = outside ? 'вне' : 'из';
     toast(`Выгружено: ${n.toLocaleString('ru-RU')} ${plural(n, 'точка', 'точки', 'точек')} ${where} ${zones.length} ${plural(zones.length, 'района', 'районов', 'районов')}`, 'ok');
   } catch (e) {
     console.warn('Zone export failed:', e);
-    toast('Не удалось выгрузить — проверьте интернет', 'err');
+    toast('Не удалось выгрузить все данные. Проверьте соединение и повторите попытку.', 'err');
+  } finally {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
   }
 }
 

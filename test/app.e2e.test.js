@@ -723,6 +723,67 @@ test('app in the browser', { skip: !chromium && 'playwright is not installed' },
   });
 
   // Владелец 06.11.2026: зоны границ — переименовать, свой цвет, правка формы.
+  await t.test('boundary Excel includes hidden layers, waits for chunks and counts overlaps once', async () => {
+    const s = await open('viewer');
+    const { page } = s;
+    await page.waitForFunction(() => !!_updatePollTimer);
+    await page.evaluate(() => {
+      const ring = (a, b) => [[a, 41], [b, 41], [b, 42], [a, 42], [a, 41]];
+      const hole = [[69.4, 41.4], [69.6, 41.4], [69.6, 41.6], [69.4, 41.6], [69.4, 41.4]];
+      const zones = [{ id: 'a', name: 'А', mp: [[ring(69, 70), hole]] },
+        { id: 'b', name: 'Б', mp: [[ring(69, 69.3)]] }];
+      boundLayers = [{ id: 'demo', name: 'Тест', visible: true, zones }];
+      _bzOpen.add('demo');
+      boundSel = ['demo:a', 'demo:b'];
+      boundFilter.mode = 'out';
+      selectedCities = ['Самарканд'];
+      cityScope = 'city';
+      const pt = (lon, name) => ({ lat: 41.5, lon, name, vol: 1 });
+      heatKeys = ['custom_deferred'];
+      DS.custom_deferred = { visible: false, name: 'Продажи', recs: [], _recordsLoaded: false };
+      customPtLayers = [{ id: 'hidden', visible: false, name: 'Магазины',
+        recs: [pt(69.2, 'Внутри'), pt(69.5, 'Вырез'), pt(71, 'Снаружи')] }];
+      ensureLayerRecords = async () => {
+        const d = DS.custom_deferred;
+        d._recordsLoad = new Promise(resolve => setTimeout(() => {
+          d.recs = [pt(69.25, 'Последняя')];
+          d._recordsLoaded = true;
+          resolve();
+        }, 50));
+      };
+      bzInvalidate();
+      buildBoundsUI();
+    });
+    await page.click('.side-tab[data-tab="tab-bounds"]');
+    const download = async selector => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click(selector)]);
+      const data = fs.readFileSync(await file.path()).toString('base64');
+      return page.evaluate(bytes => {
+        const wb = XLSX.read(bytes, { type: 'base64' });
+        return wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }));
+      }, data);
+    };
+    const one = await download('[data-zone-export="demo:a"]');
+    assert.deepEqual(one.map(rows => rows.length), [2, 2, 2]);
+    assert.ok(one[1][1].includes('Последняя'));
+    assert.ok(one[2][1].includes('Внутри'));
+    const both = await download('[data-bzexport-all]');
+    assert.deepEqual(both[0].at(-1).slice(-2), [1, 1]);
+    assert.equal(both[2][1].at(-1), 'А, Б');
+    await page.evaluate(() => {
+      selectedCities = ['Янгиюль'];
+      const [lat, lon] = window.HM_UZ_CITIES['Янгиюль'].center;
+      customPtLayers.push({ id: 'manual', visible: false, manual: true, name: 'Ручные',
+        recs: [{ lat, lon, name: 'Ручная точка' }] });
+      updateCityFilterSummary();
+    });
+    const city = await download('[data-city-export]');
+    assert.equal(city[1][1][0], 'Ручная точка');
+    assert.equal(city[1][1].at(-1), 'Янгиюль');
+    assert.deepEqual(s.errors, []);
+    await s.close();
+  });
+
   await t.test('a boundary zone is renamed, recoloured and reshaped', async () => {
     const boss = await open('boss', 'comdep');
     const { page } = boss;

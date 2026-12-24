@@ -3241,3 +3241,7 @@ hm-theme span { display:none; }
 }
 .a-login-card .a-logo { grid-area:1 / 1; }
 .a-login-card hm-theme { grid-area:1 / 1; justify-self:end; align-self:center; }
+.bz-head [data-city-export][hidden] { display:none; }
+.bz-head [data-city-export] span { color:inherit; overflow-wrap:anywhere; }
+.bz-head > span svg { vertical-align:middle; color:var(--acc-d); }
+#bounds-ui [aria-busy=true] { cursor:progress; opacity:.6; }
